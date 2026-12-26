@@ -786,13 +786,9 @@ func (w *gzipResponseWriter) Write(content []byte) (int, error) {
 }
 
 func (w *gzipResponseWriter) Flush() {
-	if !w.compress {
-		if flusher, ok := w.ResponseWriter.(http.Flusher); ok {
-			flusher.Flush()
-		}
-		return
+	if !w.wroteHeader {
+		w.WriteHeader(http.StatusOK)
 	}
-
 	if w.writer != nil {
 		_ = w.writer.Flush()
 	}
