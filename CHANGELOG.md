@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.2](https://github.com/RevoTale/no-js/compare/v2.1.1...v2.1.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **deps:** update esbuild to v0.28.2 to preserve nested CSS selectors ([#21](https://github.com/RevoTale/no-js/issues/21)) ([cfe3fa1](https://github.com/RevoTale/no-js/commit/cfe3fa1c1bb183c64f99c12441b99cacdc501ad6))
+* **httpserver:** set gzip headers before the first flush ([#37](https://github.com/RevoTale/no-js/issues/37)) ([829edca](https://github.com/RevoTale/no-js/commit/829edca9e97abc40efd7c8586085c359ee09ba5c))
+
 ## [2.1.1](https://github.com/RevoTale/no-js/compare/v2.1.0...v2.1.1) (2026-10-25)
 
 
