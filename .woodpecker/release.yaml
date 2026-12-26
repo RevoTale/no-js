@@ -6,7 +6,7 @@ depends_on: [test]
 
 steps:
   - name: release-please
-    image: node:24.11.0-trixie
+    image: node:24.24.0-trixie@sha256:d1ad65ef0c4244223de9fb5fb5752cf756231585484fd1de67e1d66e156ca4c5
     environment:
       GITHUB_TOKEN:
         from_secret: forge_token
