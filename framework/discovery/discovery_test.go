@@ -230,6 +230,82 @@ func TestExactHandlersSupportNestedDiscoveryRoutes(t *testing.T) {
 	require.NotContains(t, recFeed.Body.String(), "<atom:link")
 }
 
+func TestExactHandlersRequireDiscoverySuffixAfterOptionalCatchAll(t *testing.T) {
+	t.Parallel()
+
+	const pattern = "/docs/_optional_catchall__parts"
+	handlers := ExactHandlers(&Bundle[struct{}]{
+		Feeds: []FeedRoute[struct{}]{{
+			RoutePattern: pattern,
+			Feed: func(framework.RuntimeContext[struct{}], *http.Request) (FeedDocument, error) {
+				return FeedDocument{Title: "Docs"}, nil
+			},
+		}},
+		Sitemaps: []SitemapRoute[struct{}]{{
+			RoutePattern: pattern,
+			Sitemap: func(framework.RuntimeContext[struct{}], *http.Request) ([]SitemapEntry, error) {
+				return []SitemapEntry{{URL: "https://example.com/docs"}}, nil
+			},
+		}},
+	})
+
+	for _, tc := range []struct {
+		path string
+		want string
+	}{
+		{"/docs", ""},
+		{"/docs/a/b", ""},
+		{"/docs%20/feed.xml", ""},
+		{"/docs/a/myfeed.xml", ""},
+		{"/docs/a/sitemap/part.xml", ""},
+		{"/docs/feed.xml", "<rss"},
+		{"/docs/a/b/feed.xml/", "<rss"},
+		{"/docs/sitemap.xml", "<urlset"},
+		{"/docs/a/b/sitemap-index.xml", "<sitemapindex"},
+		{"/docs/a/sitemap-index", "<sitemapindex"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			served := serveExact(testRuntime[struct{}]{}, handlers, rec, req)
+			require.Equal(t, tc.want != "", served)
+			if served {
+				require.Contains(t, rec.Body.String(), tc.want)
+			}
+		})
+	}
+}
+
+func TestExactHandlersPreferStaticDiscoveryRoutes(t *testing.T) {
+	t.Parallel()
+
+	var bundle Bundle[struct{}]
+	for _, pattern := range []string{"/author/_param__slug", "/author/staff"} {
+		bundle.Feeds = append(bundle.Feeds, FeedRoute[struct{}]{
+			RoutePattern: pattern,
+			Feed: func(framework.RuntimeContext[struct{}], *http.Request) (FeedDocument, error) {
+				return FeedDocument{Title: pattern}, nil
+			},
+		})
+		bundle.Sitemaps = append(bundle.Sitemaps, SitemapRoute[struct{}]{
+			RoutePattern: pattern,
+			Sitemap: func(framework.RuntimeContext[struct{}], *http.Request) ([]SitemapEntry, error) {
+				return []SitemapEntry{{URL: "https://example.com" + pattern}}, nil
+			},
+		})
+	}
+
+	handlers := ExactHandlers(&bundle)
+	for _, endpoint := range []string{FeedPath, SitemapPath} {
+		t.Run(endpoint, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, "/author/staff"+endpoint, nil)
+			require.True(t, serveExact(testRuntime[struct{}]{}, handlers, rec, req))
+			require.Contains(t, rec.Body.String(), "/author/staff")
+		})
+	}
+}
+
 func TestRenderFeedXMLOmitsWhitespaceSelfURL(t *testing.T) {
 	t.Parallel()
 
