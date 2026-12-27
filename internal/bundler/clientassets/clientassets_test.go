@@ -140,14 +140,25 @@ func TestGenerateCSSConstantsWithComplexSelectors(t *testing.T) {
 func TestGenerateCSSReportsInvalidCSS(t *testing.T) {
 	t.Parallel()
 
-	layout := testLayout(t)
-	writeFile(t, filepath.Join(layout.RoutesDir, "root.templ"), "package routes\n")
-	writeFile(t, filepath.Join(layout.RoutesDir, "page.templ"), "package routes\n")
-	writeFile(t, filepath.Join(layout.RoutesDir, "page.css"), ".root { color }\n")
+	for _, tc := range []struct {
+		name string
+		css  string
+	}{
+		{"missing colon", ".root { color }"},
+		{"missing colon after stray parenthesis in at-rule", "@unknown { a) } .root { color }"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			layout := testLayout(t)
+			writeFile(t, filepath.Join(layout.RoutesDir, "root.templ"), "package routes\n")
+			writeFile(t, filepath.Join(layout.RoutesDir, "page.templ"), "package routes\n")
+			writeFile(t, filepath.Join(layout.RoutesDir, "page.css"), tc.css+"\n")
 
-	_, err := Generate(Config{Layout: layout})
-	require.Error(t, err)
-	require.ErrorContains(t, err, "parse css")
+			_, err := Generate(Config{Layout: layout})
+			require.ErrorContains(t, err, "parse css")
+			require.ErrorContains(t, err, "page.css")
+			require.ErrorContains(t, err, "expected colon")
+		})
+	}
 }
 
 func TestGenerateScriptHelpersAndRouteStaticInjectionPlan(t *testing.T) {
