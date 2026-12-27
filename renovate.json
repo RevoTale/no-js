@@ -2,5 +2,19 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "local>RevoTale/.github:renovate-config"
+  ],
+  "packageRules": [
+    {
+      "description": "Keep Go module updates compatible with each module's Go version",
+      "matchManagers": ["gomod"],
+      "constraintsFiltering": "strict"
+    },
+    {
+      "description": "Fixture apps always use the local no-js checkout",
+      "matchManagers": ["gomod"],
+      "matchFileNames": ["e2e/testdata/**/go.mod"],
+      "matchPackageNames": ["github.com/RevoTale/no-js/v2"],
+      "enabled": false
+    }
   ]
 }
