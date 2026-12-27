@@ -41,6 +41,9 @@ func Feed(
 ```
 
 Placed at `web/routes/feed.go`, this serves `/feed.xml`.
+`Link` points to the notes page. To include an Atom self link, set `SelfURL`
+to the feed URL, such as `https://example.com/feed.xml`. An empty or
+whitespace-only `SelfURL` omits the self link.
 
 ## Sitemap Example
 
