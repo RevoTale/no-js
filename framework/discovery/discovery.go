@@ -137,7 +137,7 @@ type FeedDocument struct {
 	Generator string
 	// Copyright maps to <channel><copyright>.
 	Copyright string
-	// SelfURL is emitted as the Atom <link rel="self" type="application/rss+xml">.
+	// SelfURL sets the Atom self link. An empty or whitespace-only value omits the link.
 	SelfURL string
 	// Items maps to repeated <item> nodes.
 	Items []FeedItem
@@ -886,7 +886,9 @@ var rssXMLTemplate = texttemplate.Must(
     <lastBuildDate>{{xml .LastBuildDate}}</lastBuildDate>
     <generator>{{xml .Generator}}</generator>
     <copyright>{{xml .Copyright}}</copyright>
+{{- if .FeedURL}}
     <atom:link href="{{xml .FeedURL}}" rel="self" type="application/rss+xml"/>
+{{- end}}
 {{- range .Items}}
     <item>
       <title>{{xml .Title}}</title>

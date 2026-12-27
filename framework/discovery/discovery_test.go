@@ -226,6 +226,16 @@ func TestExactHandlersSupportNestedDiscoveryRoutes(t *testing.T) {
 	require.True(t, servedFeed)
 	require.Equal(t, http.StatusOK, recFeed.Code)
 	require.Contains(t, recFeed.Body.String(), "<title>Author Feed</title>")
+	require.Contains(t, recFeed.Body.String(), "<link>https://example.com/author/nina</link>")
+	require.NotContains(t, recFeed.Body.String(), "<atom:link")
+}
+
+func TestRenderFeedXMLOmitsWhitespaceSelfURL(t *testing.T) {
+	t.Parallel()
+
+	body, err := renderFeedXML(FeedDocument{SelfURL: " \t\n "})
+	require.NoError(t, err)
+	require.NotContains(t, body, "<atom:link")
 }
 
 func TestExactHandlersFeedRendersRSS(t *testing.T) {
@@ -242,7 +252,7 @@ func TestExactHandlersFeedRendersRSS(t *testing.T) {
 						Link:        "https://example.com/",
 						Description: "Latest posts",
 						Language:    "en",
-						SelfURL:     "https://example.com/feed.xml?locale=en",
+						SelfURL:     " https://example.com/feed.xml?locale=en&page=2 ",
 						Items: []FeedItem{
 							{
 								Title:       "Hello",
@@ -271,6 +281,7 @@ func TestExactHandlersFeedRendersRSS(t *testing.T) {
 	body := rec.Body.String()
 	require.Contains(t, body, "<rss")
 	require.Contains(t, body, "<title>Hello</title>")
-	require.Contains(t, body, "https://example.com/feed.xml?locale=en")
+	require.Contains(t, body,
+		`<atom:link href="https://example.com/feed.xml?locale=en&amp;page=2" rel="self" type="application/rss+xml"/>`)
 	require.False(t, strings.Contains(body, "<lastBuildDate></lastBuildDate>"))
 }
