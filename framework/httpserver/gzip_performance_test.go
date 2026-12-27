@@ -44,6 +44,26 @@ func TestGzipResponseIndependentStreams(t *testing.T) {
 	}
 }
 
+func TestGzipResponseFlushBeforeWrite(t *testing.T) {
+	handler := withGzipCompression(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "7")
+		w.(http.Flusher).Flush()
+		_, _ = io.WriteString(w, "payload")
+	}))
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request.Header.Set("Accept-Encoding", "gzip")
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+
+	require.True(t, recorder.Flushed)
+	response := recorder.Result()
+	defer func() { _ = response.Body.Close() }()
+	require.Equal(t, http.StatusOK, response.StatusCode)
+	require.Equal(t, "gzip", response.Header.Get("Content-Encoding"))
+	require.Empty(t, response.Header.Get("Content-Length"))
+	require.Equal(t, "payload", ungzipBody(t, recorder.Body.Bytes()))
+}
+
 func TestGzipResponseConcurrentStreams(t *testing.T) {
 	handler := withGzipCompression(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, r.URL.Path)

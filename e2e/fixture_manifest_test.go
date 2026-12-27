@@ -6,12 +6,23 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"golang.org/x/mod/modfile"
 )
 
 func TestFixtureAppsDeclareToolsAndLocalReplaceInGoMod(t *testing.T) {
 	t.Helper()
 
-	fixturesDir := filepath.Join(repoRootPath(t), "e2e", "testdata")
+	root := repoRootPath(t)
+	rootMod, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	require.NoError(t, err)
+	framework, err := modfile.Parse("go.mod", rootMod, nil)
+	require.NoError(t, err)
+	versions := make(map[string]string)
+	for _, dep := range framework.Require {
+		versions[dep.Mod.Path] = dep.Mod.Version
+	}
+
+	fixturesDir := filepath.Join(root, "e2e", "testdata")
 	entries, err := os.ReadDir(fixturesDir)
 	require.NoError(t, err)
 
@@ -29,16 +40,21 @@ func TestFixtureAppsDeclareToolsAndLocalReplaceInGoMod(t *testing.T) {
 		require.Contains(t, contents, "tool (")
 		require.Contains(t, contents, "github.com/RevoTale/no-js/v2/cmd/no-js")
 		require.Contains(t, contents, "github.com/RevoTale/no-js/v2/cmd/templgen")
-		require.Contains(t, contents, "github.com/evanw/esbuild v0.28.0 // indirect")
-		require.Contains(t, contents, "github.com/nicksnyder/go-i18n/v2 v2.6.1 // indirect")
-		require.Contains(t, contents, "github.com/tdewolff/parse/v2 v2.8.12 // indirect")
 		require.Contains(t, contents, "replace github.com/RevoTale/no-js/v2 => ../../..")
 
 		goSumPath := filepath.Join(fixturesDir, entry.Name(), "go.sum")
 		goSum, err := os.ReadFile(goSumPath)
 		require.NoError(t, err, "%s missing go.sum", entry.Name())
-		require.Contains(t, string(goSum), "github.com/evanw/esbuild v0.28.0/go.mod")
-		require.Contains(t, string(goSum), "github.com/tdewolff/parse/v2 v2.8.12/go.mod")
+		for _, path := range []string{
+			"github.com/evanw/esbuild",
+			"github.com/nicksnyder/go-i18n/v2",
+			"github.com/tdewolff/parse/v2",
+		} {
+			require.Contains(t, versions, path)
+			dep := path + " " + versions[path]
+			require.Contains(t, contents, dep+" // indirect", goModPath)
+			require.Contains(t, string(goSum), dep+"/go.mod h1:", goSumPath)
+		}
 
 		serverPath := filepath.Join(fixturesDir, entry.Name(), "cmd", "server", "main.go")
 		_, err = os.Stat(serverPath)

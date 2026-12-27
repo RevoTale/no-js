@@ -105,6 +105,8 @@ type groupedNamespaceFixture struct {
 type catchAllFixture struct {
 	Docs          responseSnapshot
 	Nested        responseSnapshot
+	Feed          responseSnapshot
+	FeedAsPage    responseSnapshot
 	Partial       responseSnapshot
 	Missing       responseSnapshot
 	Stylesheet    responseSnapshot
@@ -431,6 +433,8 @@ func loadCatchAllFixture(t *testing.T) catchAllFixture {
 	return catchAllFixture{
 		Docs:          docs,
 		Nested:        nested,
+		Feed:          requestFixture(t, server, http.MethodGet, "/docs/a/b/feed.xml", nil, requestOptions{}),
+		FeedAsPage:    requestFixture(t, server, http.MethodGet, "/docs/feed.xml", nil, requestOptions{}),
 		Partial:       partial,
 		Missing:       missing,
 		Stylesheet:    requestFixture(t, server, http.MethodGet, stylesheetURL, nil, requestOptions{}),

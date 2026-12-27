@@ -97,6 +97,22 @@ func TestBuildAppliesBrowserTargetsToCSS(t *testing.T) {
 	require.Contains(t, builtCSS, "user-select:none")
 }
 
+func TestBuildPreservesNestedDescendantSelector(t *testing.T) {
+	t.Parallel()
+
+	sourceDir := t.TempDir()
+	writeTestFile(t, filepath.Join(sourceDir, "styles.css"),
+		".list .item { & .item:not(& .hidden) { color: red; } }")
+
+	bundle, err := Build(BuildConfig{SourceDir: sourceDir, BrowserTargets: []string{"esnext"}})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, bundle.Cleanup()) })
+
+	// Dropping the first & also matches the parent item.
+	css := string(mustReadFile(t, filepath.Join(bundle.Dir(), "styles.css")))
+	require.Contains(t, css, "& .item:not(& .hidden)")
+}
+
 func TestBuild_HashDeterministicForSameSource(t *testing.T) {
 	t.Parallel()
 
