@@ -3,7 +3,7 @@ module example.com/no-js-e2e/i18nprefixalwaysapp
 go 1.25.0
 
 require (
-	github.com/RevoTale/no-js/v2 v2.1.1
+	github.com/RevoTale/no-js/v2 v2.1.2
 	github.com/a-h/templ v0.3.1001
 )
 
