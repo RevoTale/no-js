@@ -25,6 +25,14 @@ non-slot route directories.
 - `web/routes/notes/sitemap.go` -> `/notes/sitemap.xml` and nested sitemap
   index endpoints
 
+For `web/routes/docs/_catchall__parts/feed.go`, `/docs/a/b/feed.xml` serves
+RSS and `/docs/a/b` stays available to the page. The catch-all needs at least
+one segment before `feed.xml`. Use `_optional_catchall__parts` to also serve
+`/docs/feed.xml`. The same rule applies to sitemaps and their indexes.
+
+If both `author/staff/feed.go` and `author/_param__slug/feed.go` exist,
+`/author/staff/feed.xml` uses the static route.
+
 ## Feed Example
 
 ```go

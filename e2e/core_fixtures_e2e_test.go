@@ -367,6 +367,14 @@ func TestCatchAllFixtureApp(t *testing.T) {
 	require.Contains(t, report.Nested.Body, `data-joined>alpha/beta/gamma<`)
 	require.Contains(t, report.Nested.Body, `data-depth>3<`)
 
+	require.Equal(t, 200, report.Feed.Status)
+	require.Contains(t, report.Feed.ContentType, "application/rss+xml")
+	require.Contains(t, report.Feed.Body, "<title>Updates for /docs/a/b</title>")
+
+	require.Equal(t, 200, report.FeedAsPage.Status)
+	require.Contains(t, report.FeedAsPage.ContentType, "text/html")
+	require.Contains(t, report.FeedAsPage.Body, `data-joined>feed.xml<`)
+
 	require.Equal(t, 200, report.Partial.Status)
 	require.NotContains(t, report.Partial.Body, `<html`)
 	require.Contains(t, report.Partial.Body, `id="docs-catchall"`)
