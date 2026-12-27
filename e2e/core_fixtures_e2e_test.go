@@ -10,6 +10,7 @@ import (
 
 func TestTemplCSSFixtureApp(t *testing.T) {
 	report := loadTemplCSSFixture(t)
+	const heading = `<h1 class="heading [&amp;&gt;span]:font-bold">E2E Home</h1>`
 
 	require.Regexp(
 		t,
@@ -21,7 +22,7 @@ func TestTemplCSSFixtureApp(t *testing.T) {
 	require.Contains(t, report.Home.ContentType, "text/html")
 	require.Contains(t, report.Home.Body, `<html lang="">`)
 	require.Contains(t, report.Home.Body, `id="root-layout"`)
-	require.Contains(t, report.Home.Body, `E2E Home`)
+	require.Contains(t, report.Home.Body, heading)
 	require.Contains(t, report.Home.Body, `Shared component body`)
 	require.Contains(t, report.Home.Body, report.StylesheetURL)
 	require.NotContains(t, report.Home.Body, `<style type="text/css"`)
@@ -29,7 +30,7 @@ func TestTemplCSSFixtureApp(t *testing.T) {
 	require.Equal(t, 200, report.Partial.Status)
 	require.Contains(t, report.Partial.ContentType, "text/html")
 	require.NotContains(t, report.Partial.Body, `<html`)
-	require.Contains(t, report.Partial.Body, `E2E Home`)
+	require.Contains(t, report.Partial.Body, heading)
 	require.Contains(t, report.Partial.Body, `Shared component body`)
 	require.Contains(t, report.Partial.HXTriggerAfterSettle, `styles/templ.css`)
 	require.NotContains(t, report.Partial.Body, `<style type="text/css"`)

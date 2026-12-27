@@ -80,6 +80,12 @@ task validate
 task test
 ```
 
+After upgrading framework dependencies, run `task deps:fixtures` before
+`task test`. Each test app imports generated packages that are absent from a
+fresh checkout. The task generates them in temporary copies, runs `go mod tidy`,
+and copies back only `go.mod` and `go.sum`. Review those files with the root
+module changes.
+
 ## Documentation Rules
 
 - Keep `README.md` focused on using `no-js` in an app.

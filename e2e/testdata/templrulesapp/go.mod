@@ -4,7 +4,7 @@ go 1.25.0
 
 require (
 	github.com/RevoTale/no-js/v2 v2.1.1
-	github.com/a-h/templ v0.3.1001
+	github.com/a-h/templ v0.3.1020
 )
 
 require (
@@ -12,9 +12,9 @@ require (
 	github.com/evanw/esbuild v0.28.2 // indirect
 	github.com/nicksnyder/go-i18n/v2 v2.6.1 // indirect
 	github.com/tdewolff/parse/v2 v2.25.0 // indirect
-	golang.org/x/mod v0.35.0 // indirect
+	golang.org/x/mod v0.40.0 // indirect
 	golang.org/x/sys v0.43.0 // indirect
-	golang.org/x/text v0.36.0 // indirect
+	golang.org/x/text v0.41.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
 

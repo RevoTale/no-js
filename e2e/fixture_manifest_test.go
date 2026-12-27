@@ -46,13 +46,21 @@ func TestFixtureAppsDeclareToolsAndLocalReplaceInGoMod(t *testing.T) {
 		goSum, err := os.ReadFile(goSumPath)
 		require.NoError(t, err, "%s missing go.sum", entry.Name())
 		for _, path := range []string{
+			"github.com/a-h/templ",
 			"github.com/evanw/esbuild",
 			"github.com/nicksnyder/go-i18n/v2",
 			"github.com/tdewolff/parse/v2",
+			"golang.org/x/mod",
+			"golang.org/x/text",
 		} {
 			require.Contains(t, versions, path)
 			dep := path + " " + versions[path]
-			require.Contains(t, contents, dep+" // indirect", goModPath)
+			line := dep
+			if path != "github.com/a-h/templ" {
+				line += " // indirect"
+			}
+			require.Contains(t, contents, line+"\n", goModPath)
+			require.Contains(t, string(goSum), dep+" h1:", goSumPath)
 			require.Contains(t, string(goSum), dep+"/go.mod h1:", goSumPath)
 		}
 
