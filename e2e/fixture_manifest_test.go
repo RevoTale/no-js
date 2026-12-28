@@ -50,6 +50,7 @@ func TestFixtureAppsDeclareToolsAndLocalReplaceInGoMod(t *testing.T) {
 			"github.com/evanw/esbuild",
 			"github.com/nicksnyder/go-i18n/v2",
 			"github.com/tdewolff/parse/v2",
+			"go.yaml.in/yaml/v3",
 			"golang.org/x/mod",
 			"golang.org/x/text",
 		} {
