@@ -14,8 +14,9 @@ Configure `forge_token` with GitHub repository contents and pull-request write
 permissions, scoped to default-branch push release jobs. Do not expose this token
 to pull-request test steps. No publication credentials are required for tests.
 
-Install Woodpecker CLI v3.19.0 in the development container and run `task ci:lint`
-to check workflows locally. CI image versions and Go tool versions are pinned.
+In the Dev Container, install the Woodpecker CLI version pinned in
+[`validate.yaml`](../../.woodpecker/validate.yaml) and run `task ci:lint`.
+CI image versions and Go tool versions are pinned.
 This configuration does not change branch protection: require the Woodpecker
 checks before merging once the server has reported their exact check names.
 

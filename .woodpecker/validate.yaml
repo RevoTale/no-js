@@ -5,6 +5,6 @@ when:
 
 steps:
   - name: validate-workflows
-    image: woodpeckerci/woodpecker-cli:v3.19.0-alpine
+    image: woodpeckerci/woodpecker-cli:v3.21.0-alpine@sha256:3206c2a7cdaacb25dea097cf0de0524756e5bd3754c69769244910e2215fdca2
     commands:
       - woodpecker-cli --disable-update-check lint --strict

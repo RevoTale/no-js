@@ -7,7 +7,7 @@ import (
 
 templ Page(model view.RootPageView) {
 	<main id="home-page">
-		<h1>{ model.Heading }</h1>
+		<h1 class={ "heading", "[&>span]:font-bold", "heading" }>{ model.Heading }</h1>
 		@hero.Hero(model.Body, model.Progress)
 	</main>
 }

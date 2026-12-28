@@ -86,9 +86,10 @@ templ Example() { <div class={ templ_nojs_runtime, "body", templ.KV("active", tr
 	require.NoError(t, err)
 	output := string(generated)
 	require.Contains(t, output, `"github.com/RevoTale/no-js/v2/framework/templruntime"`)
-	require.Contains(t, output, "templ_nojs_runtime_.ClassNames(")
+	require.Contains(t, output, "templ.ResolveAttributeValue(templ_nojs_runtime_.ClassNames(")
+	require.Contains(t, output, "templ.RenderCSSItems(")
 	require.NotContains(t, output, "templ.Classes(")
-	require.Contains(t, output, "templ.EscapeString(")
+	require.NotContains(t, output, "templ.CSSClasses(")
 }
 
 func TestClassOptimizationPreservesUserGoFunctions(t *testing.T) {

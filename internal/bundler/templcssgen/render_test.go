@@ -10,25 +10,43 @@ import (
 	bundlertemplgen "github.com/RevoTale/no-js/v2/internal/bundler/templgen"
 	"github.com/RevoTale/no-js/v2/internal/projectlayout"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/mod/modfile"
 )
 
-const templModuleSum = "github.com/a-h/templ v0.3.1001 h1:yHDTgexACdJttyiyamcTHXr2QkIeVF1MukLy44EAhMY=\n" +
-	"github.com/a-h/templ v0.3.1001/go.mod h1:oCZcnKRf5jjsGpf2yELzQfodLphd2mwecwG4Crk5HBo=\n"
+func writeTempAppModule(t *testing.T, appRoot string) {
+	t.Helper()
 
-func tempAppGoMod(repoRoot string) string {
-	return "module example.com/app\n\n" +
-		"go 1.25.0\n\n" +
-		"require (\n" +
-		"\tgithub.com/RevoTale/no-js/v2 v2.1.1\n" +
-		"\tgithub.com/a-h/templ v0.3.1001\n" +
-		")\n\n" +
-		"replace github.com/RevoTale/no-js/v2 => " + filepath.ToSlash(repoRoot) + "\n"
+	repoRoot := repoRootPath(t)
+	data, err := os.ReadFile(filepath.Join(repoRoot, "go.mod"))
+	require.NoError(t, err)
+	framework, err := modfile.Parse("go.mod", data, nil)
+	require.NoError(t, err)
+	var templVersion string
+	for _, dep := range framework.Require {
+		if dep.Mod.Path == "github.com/a-h/templ" {
+			templVersion = dep.Mod.Version
+			break
+		}
+	}
+	require.NotEmpty(t, templVersion)
+
+	var app modfile.File
+	require.NoError(t, app.AddModuleStmt("example.com/app"))
+	require.NoError(t, app.AddGoStmt(framework.Go.Version))
+	require.NoError(t, app.AddRequire(framework.Module.Mod.Path, "v2.1.1"))
+	require.NoError(t, app.AddRequire("github.com/a-h/templ", templVersion))
+	require.NoError(t, app.AddReplace(framework.Module.Mod.Path, "", filepath.ToSlash(repoRoot), ""))
+	mod, err := app.Format()
+	require.NoError(t, err)
+	sum, err := os.ReadFile(filepath.Join(repoRoot, "go.sum"))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(appRoot, "go.mod"), mod, 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(appRoot, "go.sum"), sum, 0o644))
 }
 
 func TestWriteStylesheetIncludesZeroArgAndExplicitVariants(t *testing.T) {
 	t.Parallel()
 
-	repoRoot := repoRootPath(t)
 	appRoot := t.TempDir()
 	layout := projectlayout.ProjectLayout{
 		RootDir:         filepath.ToSlash(appRoot),
@@ -45,8 +63,7 @@ func TestWriteStylesheetIncludesZeroArgAndExplicitVariants(t *testing.T) {
 	require.NoError(t, os.MkdirAll(layout.GeneratedDir, 0o755))
 	require.NoError(t, os.MkdirAll(filepath.Join(appRoot, "web/assets"), 0o755))
 
-	require.NoError(t, os.WriteFile(filepath.Join(appRoot, "go.mod"), []byte(tempAppGoMod(repoRoot)), 0o644))
-	require.NoError(t, os.WriteFile(filepath.Join(appRoot, "go.sum"), []byte(templModuleSum), 0o644))
+	writeTempAppModule(t, appRoot)
 
 	require.NoError(t, os.WriteFile(filepath.Join(layout.RoutesDir, "page.templ"), []byte(`
 package routes
@@ -100,7 +117,6 @@ func TemplCSSVariants() []templ.CSSClass {
 func TestWriteStylesheetFromRouteCSSWithoutSourceTemplgen(t *testing.T) {
 	t.Parallel()
 
-	repoRoot := repoRootPath(t)
 	appRoot := t.TempDir()
 	layout := projectlayout.ProjectLayout{
 		RootDir:         filepath.ToSlash(appRoot),
@@ -117,8 +133,7 @@ func TestWriteStylesheetFromRouteCSSWithoutSourceTemplgen(t *testing.T) {
 	require.NoError(t, os.MkdirAll(layout.GeneratedDir, 0o755))
 	require.NoError(t, os.MkdirAll(filepath.Join(appRoot, "web/assets"), 0o755))
 
-	require.NoError(t, os.WriteFile(filepath.Join(appRoot, "go.mod"), []byte(tempAppGoMod(repoRoot)), 0o644))
-	require.NoError(t, os.WriteFile(filepath.Join(appRoot, "go.sum"), []byte(templModuleSum), 0o644))
+	writeTempAppModule(t, appRoot)
 	require.NoError(t, os.WriteFile(filepath.Join(layout.RoutesDir, "page.templ"), []byte(`
 package routes
 
@@ -152,7 +167,6 @@ css pageShell() {
 func TestPrepareStaticSourceStagesTemplCSSForStaticBundle(t *testing.T) {
 	t.Parallel()
 
-	repoRoot := repoRootPath(t)
 	appRoot := t.TempDir()
 	layout := projectlayout.ProjectLayout{
 		RootDir:         filepath.ToSlash(appRoot),
@@ -173,8 +187,7 @@ func TestPrepareStaticSourceStagesTemplCSSForStaticBundle(t *testing.T) {
 		os.WriteFile(filepath.Join(appRoot, "web/assets", "site.css"), []byte("body { color: black; }\n"), 0o644),
 	)
 
-	require.NoError(t, os.WriteFile(filepath.Join(appRoot, "go.mod"), []byte(tempAppGoMod(repoRoot)), 0o644))
-	require.NoError(t, os.WriteFile(filepath.Join(appRoot, "go.sum"), []byte(templModuleSum), 0o644))
+	writeTempAppModule(t, appRoot)
 
 	require.NoError(t, os.WriteFile(filepath.Join(layout.RoutesDir, "page.templ"), []byte(`
 package routes
@@ -210,7 +223,6 @@ css button() {
 func TestPrepareStaticSourceStagesTemplCSSWithoutSourceDir(t *testing.T) {
 	t.Parallel()
 
-	repoRoot := repoRootPath(t)
 	appRoot := t.TempDir()
 	layout := projectlayout.ProjectLayout{
 		RootDir:         filepath.ToSlash(appRoot),
@@ -226,8 +238,7 @@ func TestPrepareStaticSourceStagesTemplCSSWithoutSourceDir(t *testing.T) {
 	require.NoError(t, os.MkdirAll(layout.ViewDir, 0o755))
 	require.NoError(t, os.MkdirAll(layout.GeneratedDir, 0o755))
 
-	require.NoError(t, os.WriteFile(filepath.Join(appRoot, "go.mod"), []byte(tempAppGoMod(repoRoot)), 0o644))
-	require.NoError(t, os.WriteFile(filepath.Join(appRoot, "go.sum"), []byte(templModuleSum), 0o644))
+	writeTempAppModule(t, appRoot)
 
 	require.NoError(t, os.WriteFile(filepath.Join(layout.RoutesDir, "page.templ"), []byte(`
 package routes
