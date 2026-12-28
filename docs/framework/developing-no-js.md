@@ -80,6 +80,19 @@ task validate
 task test
 ```
 
+## Updating Go Dependencies
+
+Renovate filters Go updates by the `go` directive in each module. Review
+dependencies that require a newer toolchain when planning a Go version change.
+The test apps use `replace github.com/RevoTale/no-js/v2 => ../../..`, so
+Renovate skips only that local dependency in the fixtures.
+
+After upgrading framework dependencies, run `task deps:fixtures` before
+`task test`. Each test app imports generated packages that are absent from a
+fresh checkout. The task generates them in temporary copies, runs `go mod tidy`,
+and copies back only `go.mod` and `go.sum`. Review those files with the root
+module changes.
+
 ## Documentation Rules
 
 - Keep `README.md` focused on using `no-js` in an app.

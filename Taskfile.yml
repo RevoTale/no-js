@@ -135,6 +135,11 @@ tasks:
     cmds:
       - woodpecker-cli --disable-update-check lint --strict
 
+  deps:fixtures:
+    desc: Refresh e2e module files after changing framework dependencies
+    cmds:
+      - sh scripts/sync-fixture-modules.sh
+
   gen:fixture-resolvers:
     desc: Regenerate the resolver APIs tracked in selected e2e fixtures
     cmds:

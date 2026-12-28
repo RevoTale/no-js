@@ -41,6 +41,28 @@ func TestLoadConfigFileRejectsUnknownFields(t *testing.T) {
 	require.Contains(t, err.Error(), "field unknown not found")
 }
 
+func TestLoadConfigFileRejectsAmbiguousAssetSettings(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name     string
+		settings string
+		field    string
+	}{
+		{"duplicate key", "  templ_css: true\n  templ_css: false\n", "templ_css"},
+		{"unknown nested key", "  browser_target: es2020\n", "browser_target"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			configPath := filepath.Join(t.TempDir(), "no-js.bundle.yaml")
+			writeBundlerTestFile(t, configPath, "version: 1\nassets:\n"+tc.settings)
+
+			_, err := LoadConfigFile(configPath)
+			require.ErrorContains(t, err, configPath)
+			require.ErrorContains(t, err, tc.field)
+		})
+	}
+}
+
 func TestLoadConfigFileRejectsInvalidFeatureMode(t *testing.T) {
 	t.Parallel()
 
