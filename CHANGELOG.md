@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.1.3](https://github.com/RevoTale/no-js/compare/v2.1.2...v2.1.3) (2026-12-28)
+
+
+### Bug Fixes
+
+* **deps:** update parse to v2.25.0 to report CSS errors after malformed at-rules ([#22](https://github.com/RevoTale/no-js/issues/22)) ([c055ae4](https://github.com/RevoTale/no-js/commit/c055ae4d5dcdfb1a97e163d724f1939beedccbb4))
+* **discovery:** keep catch-all pages reachable and prefer static feed and sitemap routes ([#42](https://github.com/RevoTale/no-js/issues/42)) ([05150c3](https://github.com/RevoTale/no-js/commit/05150c30af54501e1b50a5b55796c377390dc98f))
+* **discovery:** omit the Atom self link when the RSS feed has no URL ([#40](https://github.com/RevoTale/no-js/issues/40)) ([7eca7e8](https://github.com/RevoTale/no-js/commit/7eca7e8c1526c689551799250a0af9ae864b0f33))
+
 ## [2.1.2](https://github.com/RevoTale/no-js/compare/v2.1.1...v2.1.2) (2026-12-26)
 
 
