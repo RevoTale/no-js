@@ -5,7 +5,8 @@ should omit it until they need to change a default; when you add it, include
 only the keys you want to override.
 
 If the file is missing, `no-js` uses defaults. If the file exists, it must
-declare `version: 1` and unknown fields are rejected.
+declare `version: 1`. Generation rejects unknown fields and duplicate keys,
+including those inside sections such as `assets`.
 
 ## Default Config
 
