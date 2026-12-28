@@ -1,41 +1,20 @@
 # Getting Started
 
-This guide shows the shortest working path from an empty Go module to a running
-`no-js` app.
-
-## Prerequisites
-
-- a Go module
-- a server entrypoint such as `cmd/server/main.go`
-- willingness to keep the strict `web/*` layout
+Start with Go 1.25 or later and an empty directory. The example renders a home
+page and a 404 page through `generated.Bundle(appContext)` and `httpserver.NewApp`.
 
 ## 1. Add The Framework And Tool
 
-Put `no-js` in your app's `go.mod` as both a dependency and a Go tool:
-
-```go
-module example.com/your-app
-
-go 1.25.0
-
-require (
-	github.com/RevoTale/no-js/v2 v2.1.1
-	github.com/a-h/templ v0.3.1001
-)
-
-tool github.com/RevoTale/no-js/v2/cmd/no-js
-```
-
-Or add the entries with Go commands:
+For an existing module, skip `go mod init` and replace `example.com/your-app`
+in the imports below with your module path.
 
 ```bash
-go get github.com/RevoTale/no-js/v2@latest
+go mod init example.com/your-app
 go get -tool github.com/RevoTale/no-js/v2/cmd/no-js@latest
 ```
 
-The route templates and generated code use `github.com/a-h/templ`, so your app
-module needs that dependency too. You can add it explicitly or let `go mod tidy`
-resolve it after you add the files below.
+`go get -tool` records the CLI and its module version in `go.mod`. The runtime
+and generator use the same version.
 
 ## 2. Create The Minimal App Tree
 
@@ -180,12 +159,6 @@ templ NotFound(model view.NotFoundView, path string) {
 }
 ```
 
-Run `go mod tidy` once after you add the files:
-
-```bash
-go mod tidy
-```
-
 This minimal app does not define i18n, static-asset, templ-CSS variant, or
 custom 500 UI hooks. templ CSS extraction is enabled by default, but generation
 does not emit `styles/templ.css` unless zero-argument templ `css {}`
@@ -210,9 +183,8 @@ This generates:
 - Client Asset output if colocated `.css`, `.js`, `.ts`, `.tsx`, `.mjs`, or `.mts` files exist
 - explicit global assets if `web/assets` exists
 
-Generation also creates `web/resolvers/generated.go`. That file defines the
-`Resolver` type and the exact method signatures your handwritten resolver code
-must implement.
+`web/resolvers/generated.go` defines the `Resolver` type and the exact method
+signatures your handwritten resolver code must implement.
 
 Commit generated output with your app. Do not edit it by hand; change templates,
 resolvers, view models, or config, then run generation again.
@@ -337,32 +309,35 @@ func main() {
 
 ## 7. Run The Server
 
+Run `go mod tidy` after generation so Go can see the runtime and templ imports
+in the generated packages.
+
 ```bash
+go mod tidy
+go test ./...
 go run ./cmd/server
 ```
 
-Open `http://127.0.0.1:8080`.
+Open `http://127.0.0.1:8080/` to see `Hello from no-js`.
+`http://127.0.0.1:8080/missing` returns HTTP 404 with `Missing /missing`.
 
 ## 8. Add `templgen` Only If You Need Extra `.templ` Packages
 
-`go tool no-js gen` handles `web/routes` and the generated route output. If your
-app also has `.templ` files under `web/components`, `web/view`, or other
-app-owned packages, add the companion tool:
-
-```go
-tool (
-	github.com/RevoTale/no-js/v2/cmd/no-js
-	github.com/RevoTale/no-js/v2/cmd/templgen
-)
-```
+`go tool no-js gen` handles `web/routes` and the generated route output.
+For extra templates under `web/components`, register the companion tool from
+the module you already pinned. Compile those templates between route and
+asset generation.
 
 ```bash
-go get -tool github.com/RevoTale/no-js/v2/cmd/templgen@latest
-go tool templgen -base . -path web/components -path web/view -path web/generated
+go mod edit -tool=github.com/RevoTale/no-js/v2/cmd/templgen
+go tool no-js gen routes -root .
+go tool templgen -base . -path web/components
+go mod tidy
+go tool no-js gen assets -root .
+go test ./...
 ```
 
-Keep `go tool no-js` as the main entrypoint. Use `templgen` only for additional
-templ packages outside `web/routes`.
+Repeat `-path` for other directories that contain templates, such as `web/view`.
 
 ## Next
 

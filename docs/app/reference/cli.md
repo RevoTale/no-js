@@ -111,20 +111,24 @@ go tool no-js gen assets -root .
 has extra `.templ` files under `web/components`, `web/view`, or other
 app-owned packages, use the companion `templgen` tool as a second step.
 
-Add it to `go.mod`:
-
-```go
-tool (
-	github.com/RevoTale/no-js/v2/cmd/no-js
-	github.com/RevoTale/no-js/v2/cmd/templgen
-)
-```
-
-Run it:
+Register `templgen` once in an app that already pins the framework.
 
 ```bash
-go tool templgen -base . -path web/components -path web/view -path web/generated
+go mod edit -tool=github.com/RevoTale/no-js/v2/cmd/templgen
 ```
+
+Compile the extra packages between route and asset generation. For example,
+an app with templates under `web/components` runs the following commands.
+
+```bash
+go tool no-js gen routes -root .
+go tool templgen -base . -path web/components
+go mod tidy
+go tool no-js gen assets -root .
+```
+
+Add `-path web/view` if that directory also contains templates. The route
+generator already compiles templates under `web/generated`.
 
 Supported `templgen` flags:
 

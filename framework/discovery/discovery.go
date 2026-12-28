@@ -137,7 +137,7 @@ type FeedDocument struct {
 	Generator string
 	// Copyright maps to <channel><copyright>.
 	Copyright string
-	// SelfURL is emitted as the Atom <link rel="self" type="application/rss+xml">.
+	// SelfURL sets the Atom self link. An empty or whitespace-only value omits the link.
 	SelfURL string
 	// Items maps to repeated <item> nodes.
 	Items []FeedItem
@@ -162,12 +162,18 @@ type FeedItem struct {
 }
 
 type exactHandler[C any] struct {
-	pattern string
-	serve   func(runtime framework.RuntimeContext[C], w http.ResponseWriter, r *http.Request) bool
+	routePattern string
+	endpoint     string
+	serve        func(runtime framework.RuntimeContext[C], w http.ResponseWriter, r *http.Request) bool
 }
 
 func (handler exactHandler[C]) MatchPath(pathValue string) bool {
-	_, ok := frameworkrouter.MatchPathPattern(handler.pattern, normalizePath(pathValue))
+	// A catch-all consumes the rest of the route, so match the endpoint separately.
+	base, endpoint := path.Split(normalizePath(pathValue))
+	if endpoint != strings.TrimPrefix(handler.endpoint, "/") {
+		return false
+	}
+	_, ok := frameworkrouter.MatchPathPattern(handler.routePattern, base)
 	return ok
 }
 
@@ -191,7 +197,8 @@ func ExactHandlers[C any](bundle *Bundle[C]) []framework.RouteHandler[C] {
 	handlers := make([]framework.RouteHandler[C], 0, 5)
 	if bundle.Robots != nil {
 		handlers = append(handlers, exactHandler[C]{
-			pattern: RobotsPath,
+			routePattern: "/",
+			endpoint:     RobotsPath,
 			serve: func(runtime framework.RuntimeContext[C], w http.ResponseWriter, r *http.Request) bool {
 				return serveRobots(runtime, bundle, w, r)
 			},
@@ -202,7 +209,8 @@ func ExactHandlers[C any](bundle *Bundle[C]) []framework.RouteHandler[C] {
 			continue
 		}
 		handlers = append(handlers, exactHandler[C]{
-			pattern: scopedDiscoveryPattern(route.RoutePattern, FeedPath),
+			routePattern: normalizePath(route.RoutePattern),
+			endpoint:     FeedPath,
 			serve: func(runtime framework.RuntimeContext[C], w http.ResponseWriter, r *http.Request) bool {
 				return serveFeed(runtime, route, w, r)
 			},
@@ -212,28 +220,25 @@ func ExactHandlers[C any](bundle *Bundle[C]) []framework.RouteHandler[C] {
 		if route.Sitemap == nil && !route.HasDynamicSitemaps() {
 			continue
 		}
+		pattern := normalizePath(route.RoutePattern)
 		if route.Sitemap != nil {
 			handlers = append(handlers, exactHandler[C]{
-				pattern: scopedDiscoveryPattern(route.RoutePattern, SitemapPath),
+				routePattern: pattern,
+				endpoint:     SitemapPath,
 				serve: func(runtime framework.RuntimeContext[C], w http.ResponseWriter, r *http.Request) bool {
 					return serveRootSitemap(runtime, route, w, r)
 				},
 			})
 		}
-		handlers = append(handlers, exactHandler[C]{
-			pattern: scopedDiscoveryPattern(route.RoutePattern, SitemapIndexPath),
-			serve: func(runtime framework.RuntimeContext[C], w http.ResponseWriter, r *http.Request) bool {
-				return serveSitemapIndex(runtime, route, w, r)
-			},
-		})
-		handlers = append(handlers,
-			exactHandler[C]{
-				pattern: scopedDiscoveryPattern(route.RoutePattern, LegacySitemapIndexPath),
+		for _, endpoint := range []string{SitemapIndexPath, LegacySitemapIndexPath} {
+			handlers = append(handlers, exactHandler[C]{
+				routePattern: pattern,
+				endpoint:     endpoint,
 				serve: func(runtime framework.RuntimeContext[C], w http.ResponseWriter, r *http.Request) bool {
 					return serveSitemapIndex(runtime, route, w, r)
 				},
-			},
-		)
+			})
+		}
 	}
 
 	return handlers
@@ -452,21 +457,12 @@ func discoveryRouteLess(leftPattern string, rightPattern string) bool {
 func pathPatternStaticCount(segments []string) int {
 	count := 0
 	for _, segment := range segments {
-		if strings.HasPrefix(segment, "[") && strings.HasSuffix(segment, "]") {
-			continue
+		parsed, err := frameworkrouter.ParseDirectorySegment(segment)
+		if err == nil && !parsed.IsParam() {
+			count++
 		}
-		count++
 	}
 	return count
-}
-
-func scopedDiscoveryPattern(routePattern string, discoveryPath string) string {
-	leaf := strings.Trim(strings.TrimSpace(discoveryPath), "/")
-	base := normalizePath(routePattern)
-	if base == "/" {
-		return "/" + leaf
-	}
-	return normalizePath(path.Join(base, leaf))
 }
 
 func replaceLastPathSegment(currentPath string, leaf string) string {
@@ -886,7 +882,9 @@ var rssXMLTemplate = texttemplate.Must(
     <lastBuildDate>{{xml .LastBuildDate}}</lastBuildDate>
     <generator>{{xml .Generator}}</generator>
     <copyright>{{xml .Copyright}}</copyright>
+{{- if .FeedURL}}
     <atom:link href="{{xml .FeedURL}}" rel="self" type="application/rss+xml"/>
+{{- end}}
 {{- range .Items}}
     <item>
       <title>{{xml .Title}}</title>
