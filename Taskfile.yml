@@ -81,10 +81,10 @@ tasks:
       - bash scripts/perf-css.sh
 
   perf:race:
-    desc: Check gzip stream isolation and i18n under the race detector
+    desc: Check gzip responses and i18n under the race detector
     cmds:
       # Race instrumentation randomly drops sync.Pool entries; measure budgets without -race.
-      - go test -race -run "^TestGzipResponse(IndependentStreams|ConcurrentStreams|RecoversAfterWriteFailure)$" ./framework/httpserver
+      - go test -race -run "^TestGzipResponse" -skip "^TestGzipResponseAllocationBudget$" ./framework/httpserver
       - go test -race ./framework/i18n
 
   perf:hotpaths:

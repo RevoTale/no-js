@@ -29,6 +29,12 @@ When you stay on the default path, `httpserver.NewApp(...)` does this for you:
 - uses `public, max-age=3600, s-maxage=3600` as the default cache policy for
   HTML, static assets, health, and generic error responses
 
+Gzip follows the final response status. An `ExtraRoutes` handler can send
+`103 Early Hints` before the final response. The middleware skips compression
+for bodyless responses such as `205 Reset Content` and preserves single and
+multipart byte ranges on `206 Partial Content`. If a stale `If-Range` yields
+the full file with `200 OK`, gzip still applies when eligible.
+
 ## `App Bundle`
 
 `generated.Bundle(appContext)` returns the `App Bundle` that `NewApp(...)`

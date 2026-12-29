@@ -88,13 +88,13 @@ func (gzipFailureWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe
 
 func TestGzipResponseRecoversAfterWriteFailure(t *testing.T) {
 	writer := &gzipResponseWriter{
-		ResponseWriter: gzipFailureWriter{header: make(http.Header)}, compress: true,
+		ResponseWriter: gzipFailureWriter{header: make(http.Header)},
 	}
 	_, _ = writer.Write([]byte("failed response"))
 	require.ErrorIs(t, writer.Close(), io.ErrClosedPipe)
 	require.NoError(t, writer.Close())
 	recorder := httptest.NewRecorder()
-	writer = &gzipResponseWriter{ResponseWriter: recorder, compress: true}
+	writer = &gzipResponseWriter{ResponseWriter: recorder}
 	_, err := writer.Write([]byte("next response"))
 	require.NoError(t, err)
 	require.NoError(t, writer.Close())

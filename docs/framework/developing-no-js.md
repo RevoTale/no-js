@@ -111,7 +111,7 @@ module changes.
 
 Use `task perf:bench` for gzip and i18n allocation measurements,
 `task perf:css-probe` to compare constant CSS generation with upstream templ,
-and `task perf:race` for stream isolation and i18n race checks. See
+and `task perf:race` for gzip response and i18n race checks. See
 [the memory investigation](performance/2026-10-25-memory.md) for the measured
 baseline, ownership boundaries, and RSS limitations.
 
