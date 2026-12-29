@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.4](https://github.com/RevoTale/no-js/compare/v2.1.3...v2.1.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* **httpserver:** preserve final status and byte ranges with gzip ([#48](https://github.com/RevoTale/no-js/issues/48)) ([75836dc](https://github.com/RevoTale/no-js/commit/75836dcf3c2e8980889454d67d9beb29f83a96d5))
+
 ## [2.1.3](https://github.com/RevoTale/no-js/compare/v2.1.2...v2.1.3) (2026-12-28)
 
 
