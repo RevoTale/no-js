@@ -31,9 +31,10 @@ When you stay on the default path, `httpserver.NewApp(...)` does this for you:
 
 Gzip follows the final response status. An `ExtraRoutes` handler can send
 `103 Early Hints` before the final response. The middleware skips compression
-for bodyless responses such as `205 Reset Content` and preserves single and
-multipart byte ranges on `206 Partial Content`. If a stale `If-Range` yields
-the full file with `200 OK`, gzip still applies when eligible.
+for bodyless responses such as `205 Reset Content`. When Go's `net/http`
+serves a single or multipart `206 Partial Content` response, gzip leaves the
+selected bytes intact. If the server ignores `Range` or receives a stale
+`If-Range`, the full `200 OK` response remains eligible for gzip.
 
 ## `App Bundle`
 

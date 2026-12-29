@@ -29,9 +29,8 @@ func getGzipResponse(t *testing.T, server *httptest.Server, req *http.Request) (
 }
 
 func TestGzipResponseFileRanges(t *testing.T) {
-	t.Parallel()
-
 	const content = "0123456789"
+	const assetPath = "/assets/abc123/file.txt"
 	publicDir, staticDir := t.TempDir(), t.TempDir()
 	for _, dir := range []string{publicDir, staticDir} {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "file.txt"), []byte(content), 0o600))
@@ -49,21 +48,26 @@ func TestGzipResponseFileRanges(t *testing.T) {
 	server := httptest.NewServer(handler)
 	defer server.Close()
 
-	t.Run("public file", func(t *testing.T) {
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+"/file.txt", nil)
-		require.NoError(t, err)
-		req.Header.Set("Range", "bytes=2-5")
-		res, body := getGzipResponse(t, server, req)
-		require.Equal(t, http.StatusPartialContent, res.StatusCode)
-		require.Empty(t, res.Header.Get("Content-Encoding"))
-		require.Contains(t, res.Header.Get("Vary"), "Accept-Encoding")
-		require.Equal(t, "bytes 2-5/10", res.Header.Get("Content-Range"))
-		require.Equal(t, int64(4), res.ContentLength)
-		require.Equal(t, "2345", string(body))
-	})
+	for _, path := range []string{"/file.txt", assetPath} {
+		t.Run("single range"+path, func(t *testing.T) {
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+path, nil)
+			require.NoError(t, err)
+			req.Header.Set("Range", "bytes=2-5")
+			res, body := getGzipResponse(t, server, req)
+			require.Equal(t, http.StatusPartialContent, res.StatusCode)
+			require.Empty(t, res.Header.Get("Content-Encoding"))
+			require.Contains(t, res.Header.Get("Vary"), "Accept-Encoding")
+			require.Equal(t, "bytes 2-5/10", res.Header.Get("Content-Range"))
+			require.Equal(t, int64(4), res.ContentLength)
+			require.Equal(t, "2345", string(body))
+		})
+	}
 
 	t.Run("multipart static asset", func(t *testing.T) {
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+"/assets/abc123/file.txt", nil)
+		// Some toolchains default to one range for Go 1.25 modules.
+		// Allow exactly two in this subtest so net/http emits a multipart response.
+		t.Setenv("GODEBUG", os.Getenv("GODEBUG")+",httpservecontentmaxranges=2")
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+assetPath, nil)
 		require.NoError(t, err)
 		req.Header.Set("Range", "bytes=0-1,6-8")
 		res, body := getGzipResponse(t, server, req)
