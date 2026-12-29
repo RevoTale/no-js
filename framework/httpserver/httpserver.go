@@ -729,10 +729,7 @@ func withGzipCompression(next http.Handler) http.Handler {
 			return
 		}
 
-		gzipWriter := &gzipResponseWriter{
-			ResponseWriter: w,
-			compress:       true,
-		}
+		gzipWriter := &gzipResponseWriter{ResponseWriter: w}
 		defer func() {
 			_ = gzipWriter.Close()
 		}()
@@ -744,7 +741,6 @@ func withGzipCompression(next http.Handler) http.Handler {
 type gzipResponseWriter struct {
 	http.ResponseWriter
 	writer      *gzip.Writer
-	compress    bool
 	wroteHeader bool
 }
 
@@ -752,10 +748,17 @@ func (w *gzipResponseWriter) WriteHeader(statusCode int) {
 	if w.wroteHeader {
 		return
 	}
+	if statusCode >= 100 && statusCode < 200 {
+		// Only a protocol switch ends the HTTP response here.
+		w.wroteHeader = statusCode == http.StatusSwitchingProtocols
+		w.ResponseWriter.WriteHeader(statusCode)
+		return
+	}
 	w.wroteHeader = true
 
-	if !w.compress || !isBodyAllowedForStatus(statusCode) {
-		w.compress = false
+	// Leave bodyless responses empty and preserve the bytes selected by range handlers.
+	switch statusCode {
+	case http.StatusNoContent, http.StatusResetContent, http.StatusPartialContent, http.StatusNotModified:
 		w.ResponseWriter.WriteHeader(statusCode)
 		return
 	}
@@ -763,7 +766,6 @@ func (w *gzipResponseWriter) WriteHeader(statusCode int) {
 	header := w.Header()
 	if strings.TrimSpace(header.Get("Content-Encoding")) != "" ||
 		alreadyCompressedContentType(header.Get("Content-Type")) {
-		w.compress = false
 		w.ResponseWriter.WriteHeader(statusCode)
 		return
 	}
@@ -779,7 +781,7 @@ func (w *gzipResponseWriter) Write(content []byte) (int, error) {
 	if !w.wroteHeader {
 		w.WriteHeader(http.StatusOK)
 	}
-	if !w.compress {
+	if w.writer == nil {
 		return w.ResponseWriter.Write(content)
 	}
 	return w.writer.Write(content)
@@ -798,7 +800,7 @@ func (w *gzipResponseWriter) Flush() {
 }
 
 func (w *gzipResponseWriter) Close() error {
-	if !w.compress || w.writer == nil {
+	if w.writer == nil {
 		return nil
 	}
 	writer := w.writer
@@ -807,13 +809,6 @@ func (w *gzipResponseWriter) Close() error {
 	writer.Reset(io.Discard)
 	gzipWriterPool.Put(writer)
 	return err
-}
-
-func isBodyAllowedForStatus(statusCode int) bool {
-	if statusCode >= 100 && statusCode < 200 {
-		return false
-	}
-	return statusCode != http.StatusNoContent && statusCode != http.StatusNotModified
 }
 
 func acceptsGzip(headerValue string) bool {
