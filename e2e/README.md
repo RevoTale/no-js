@@ -51,11 +51,13 @@ go tool no-js gen assets -root .
   - Colocated route and component TypeScript bundled into route-level module scripts
   - Route-level client assets are present only on pages that use them
   - 404 pages receive their own route-level stylesheet
+  - Switching off explicit assets removes `site.css` while route and component assets remain available over HTTP
 
 - `templcssapp`
   - Root page rendering
   - Root metadata and `metagen.Head(...)`
   - Global templ CSS asset generation
+  - The generated stylesheet remains available when explicit assets are disabled
   - Shared `web/components` CSS
   - Explicit templ CSS variants
   - HTMX partial head patching

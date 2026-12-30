@@ -1,6 +1,8 @@
 package e2e
 
 import (
+	"net/http"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -8,6 +10,59 @@ import (
 
 	"github.com/stretchr/testify/require"
 )
+
+func TestDisabledStaticAssetsKeepGeneratedAssets(t *testing.T) {
+	for _, tc := range []struct {
+		fixture   string
+		generated []string
+	}{
+		{"clientassetsapp", []string{"routes/page.css", "routes/page.js", "components/meter/meter.js"}},
+		{"templcssapp", []string{"styles/templ.css"}},
+	} {
+		t.Run(tc.fixture, func(t *testing.T) {
+			appDir := prepareFixtureApp(t, tc.fixture)
+			out := filepath.Join(appDir, "web", "assets-build")
+			site := filepath.Join(out, "site.css")
+			require.FileExists(t, site)
+
+			configPath := filepath.Join(appDir, "no-js.bundle.yaml")
+			original, err := os.ReadFile(configPath)
+			if os.IsNotExist(err) {
+				original = []byte("version: 1\n")
+			} else {
+				require.NoError(t, err)
+			}
+			rebuild := func(mode string) {
+				t.Helper()
+				config := string(original) + "\nserver:\n  features:\n    static_assets: " + mode + "\n"
+				require.NoError(t, os.WriteFile(configPath, []byte(config), 0o644))
+				runGo(t, appDir, "tool", "no-js", "gen", "assets", "-root", ".")
+			}
+			rebuild("disabled")
+			require.NoFileExists(t, site)
+			require.NoFileExists(t, filepath.Join(out, "go.mod"))
+			require.FileExists(t, filepath.Join(appDir, "web", "assets", "site.css"))
+
+			t.Run("served files", func(t *testing.T) {
+				server := startBuiltFixtureServer(t, appDir)
+				get := func(path string) responseSnapshot {
+					return requestFixture(t, server, http.MethodGet, path, nil, requestOptions{})
+				}
+				home := get("/")
+				require.Equal(t, http.StatusOK, home.Status)
+				prefix := mustMatchString(t, `/_assets/[0-9a-f]{16}/`, home.Body)
+				require.Equal(t, http.StatusNotFound, get(prefix+"site.css").Status)
+				for _, file := range tc.generated {
+					require.Contains(t, home.Body, prefix+file)
+					require.Equal(t, http.StatusOK, get(prefix+file).Status, file)
+				}
+			})
+
+			rebuild("enabled")
+			require.FileExists(t, site)
+		})
+	}
+}
 
 func TestClientAssetsFixtureApp(t *testing.T) {
 	report := loadClientAssetsFixture(t)

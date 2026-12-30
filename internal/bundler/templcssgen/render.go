@@ -21,7 +21,7 @@ type WriteStylesheetConfig struct {
 
 type PrepareStaticSourceConfig struct {
 	Layout         projectlayout.ProjectLayout
-	SourceDir      string
+	SourceDir      string // Leave empty to stage only the generated stylesheet.
 	StylesheetPath string
 }
 
@@ -85,15 +85,6 @@ func PrepareStaticSource(cfg PrepareStaticSourceConfig) (string, func() error, e
 		return "", nil, err
 	}
 
-	sourceDir := strings.TrimSpace(cfg.SourceDir)
-	if sourceDir == "" {
-		return "", nil, fmt.Errorf("static asset source dir is required")
-	}
-	if !filepath.IsAbs(sourceDir) {
-		sourceDir = filepath.Join(layout.RootDir, sourceDir)
-	}
-	sourceDir = filepath.ToSlash(sourceDir)
-
 	if err := Run(Config{Layout: layout}); err != nil {
 		return "", nil, err
 	}
@@ -106,9 +97,14 @@ func PrepareStaticSource(cfg PrepareStaticSourceConfig) (string, func() error, e
 		return os.RemoveAll(stageDir)
 	}
 
-	if err := copyStaticSourceIfPresent(sourceDir, stageDir); err != nil {
-		_ = cleanup()
-		return "", nil, fmt.Errorf("copy static assets to stage dir: %w", err)
+	if sourceDir := strings.TrimSpace(cfg.SourceDir); sourceDir != "" {
+		if !filepath.IsAbs(sourceDir) {
+			sourceDir = filepath.Join(layout.RootDir, sourceDir)
+		}
+		if err := copyStaticSourceIfPresent(filepath.ToSlash(sourceDir), stageDir); err != nil {
+			_ = cleanup()
+			return "", nil, fmt.Errorf("copy static assets to stage dir: %w", err)
+		}
 	}
 
 	stylesheetPath := strings.TrimSpace(cfg.StylesheetPath)
