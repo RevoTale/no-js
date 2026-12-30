@@ -3,6 +3,7 @@ package e2e
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -41,8 +42,26 @@ type fixtureServer struct {
 	client  *http.Client
 	cmd     *exec.Cmd
 	waitCh  chan error
-	stdout  bytes.Buffer
-	stderr  bytes.Buffer
+	stdout  fixtureLog
+	stderr  fixtureLog
+}
+
+// A failure can request diagnostics while the child process is still writing.
+type fixtureLog struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (log *fixtureLog) Write(p []byte) (int, error) {
+	log.mu.Lock()
+	defer log.mu.Unlock()
+	return log.buf.Write(p)
+}
+
+func (log *fixtureLog) String() string {
+	log.mu.Lock()
+	defer log.mu.Unlock()
+	return log.buf.String()
 }
 
 var (
@@ -160,9 +179,6 @@ func startBuiltFixtureServer(t *testing.T, appDir string) *fixtureServer {
 	stdoutPipe, err := cmd.StdoutPipe()
 	require.NoError(t, err)
 
-	stderrPipe, err := cmd.StderrPipe()
-	require.NoError(t, err)
-
 	server := &fixtureServer{
 		AppDir: appDir,
 		client: &http.Client{
@@ -174,14 +190,19 @@ func startBuiltFixtureServer(t *testing.T, appDir string) *fixtureServer {
 		cmd:    cmd,
 		waitCh: make(chan error, 1),
 	}
+	cmd.Stderr = &server.stderr
+	require.NoError(t, cmd.Start())
+	t.Cleanup(func() {
+		stopFixtureServer(t, server)
+	})
 
 	listenCh := make(chan string, 1)
 	go func() {
+		defer close(server.waitCh)
 		scanner := bufio.NewScanner(stdoutPipe)
 		for scanner.Scan() {
 			line := scanner.Text()
-			server.stdout.WriteString(line)
-			server.stdout.WriteByte('\n')
+			_, _ = fmt.Fprintln(&server.stdout, line)
 			if strings.HasPrefix(line, "LISTEN_URL=") {
 				select {
 				case listenCh <- strings.TrimSpace(strings.TrimPrefix(line, "LISTEN_URL=")):
@@ -189,29 +210,18 @@ func startBuiltFixtureServer(t *testing.T, appDir string) *fixtureServer {
 				}
 			}
 		}
-	}()
-
-	go func() {
-		_, _ = io.Copy(&server.stderr, stderrPipe)
-	}()
-
-	require.NoError(t, cmd.Start())
-	go func() {
-		server.waitCh <- cmd.Wait()
+		// Wait closes StdoutPipe, so finish reading it first.
+		server.waitCh <- errors.Join(scanner.Err(), cmd.Wait())
 	}()
 
 	select {
 	case baseURL := <-listenCh:
 		server.BaseURL = strings.TrimRight(baseURL, "/")
 	case err := <-server.waitCh:
-		require.NoError(t, err, "fixture server exited early\n%s", server.failureContext())
+		t.Fatalf("fixture server exited before readiness (%v)\n%s", err, server.failureContext())
 	case <-time.After(10 * time.Second):
 		t.Fatalf("timed out waiting for fixture server readiness\n%s", server.failureContext())
 	}
-
-	t.Cleanup(func() {
-		stopFixtureServer(t, server)
-	})
 
 	return server
 }
@@ -273,7 +283,9 @@ func requestFixture(
 	}
 
 	resp, err := server.client.Do(req)
-	require.NoError(t, err, "request failed for %s %s\n%s", method, requestPath, server.failureContext())
+	if err != nil {
+		t.Fatalf("request failed for %s %s: %v\n%s", method, requestPath, err, server.failureContext())
+	}
 	defer func() {
 		require.NoError(t, resp.Body.Close())
 	}()
@@ -312,7 +324,9 @@ func requestStreamFixture(
 	}
 
 	resp, err := server.client.Do(req)
-	require.NoError(t, err, "stream request failed for %s\n%s", requestPath, server.failureContext())
+	if err != nil {
+		t.Fatalf("stream request failed for %s: %v\n%s", requestPath, err, server.failureContext())
+	}
 	defer func() {
 		require.NoError(t, resp.Body.Close())
 	}()
@@ -363,6 +377,23 @@ func requestURL(baseURL string, requestPath string) string {
 
 func (server *fixtureServer) failureContext() string {
 	return "stdout:\n" + server.stdout.String() + "\nstderr:\n" + server.stderr.String()
+}
+
+func TestFixtureServerLogSnapshots(t *testing.T) {
+	server := &fixtureServer{}
+	var writers sync.WaitGroup
+	writers.Go(func() {
+		for range 32 {
+			_, _ = io.WriteString(&server.stdout, "ready\n")
+			_, _ = io.WriteString(&server.stderr, "diagnostic\n")
+		}
+	})
+	for range 32 {
+		_ = server.failureContext()
+	}
+	writers.Wait()
+	require.Equal(t, "stdout:\n"+strings.Repeat("ready\n", 32)+
+		"\nstderr:\n"+strings.Repeat("diagnostic\n", 32), server.failureContext())
 }
 
 func writeFixtureModuleFiles(t *testing.T, repoRoot string, appDir string) {
