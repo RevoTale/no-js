@@ -17,7 +17,7 @@ func (Resolver) MetaGenRootNotFound(
 func (Resolver) MetaGenAuthorParamSlugNotFound(
 	_ framework.MetaContext[*view.Context],
 	_ framework.NotFoundContext,
-	_ AuthorParamSlugParams,
+	params AuthorParamSlugParams,
 ) (metagen.Metadata, error) {
-	return metagen.Metadata{Title: "Unknown Author"}, nil
+	return metagen.Metadata{Title: "Unknown Author " + params.Slug}, nil
 }
