@@ -325,11 +325,11 @@ func tryServeMux(mux *http.ServeMux, w http.ResponseWriter, r *http.Request) boo
 	if mux == nil || r == nil {
 		return false
 	}
-	handler, pattern := mux.Handler(r)
-	if strings.TrimSpace(pattern) == "" || handler == nil {
+	if _, pattern := mux.Handler(r); pattern == "" {
 		return false
 	}
-	handler.ServeHTTP(w, r)
+	// Handler only probes the match. ServeHTTP populates Request.Pattern and PathValue.
+	mux.ServeHTTP(w, r)
 	return true
 }
 
@@ -691,27 +691,25 @@ func setVaryHeader(w http.ResponseWriter, header string) {
 		return
 	}
 
-	current := strings.TrimSpace(w.Header().Get("Vary"))
-	if current == "" {
+	values := w.Header().Values("Vary")
+	if len(values) == 0 {
 		w.Header().Set("Vary", header)
 		return
 	}
 
-	for _, existing := range strings.Split(current, ",") {
-		if strings.EqualFold(strings.TrimSpace(existing), header) {
-			return
+	parts := make([]string, 0, len(values)+1)
+	for _, line := range values {
+		for part := range strings.SplitSeq(line, ",") {
+			part = strings.TrimSpace(part)
+			if part == "*" || strings.EqualFold(part, header) {
+				return
+			}
+			if part != "" {
+				parts = append(parts, part)
+			}
 		}
 	}
-
-	parts := strings.Split(current, ",")
-	parts = append(parts, header)
-	for i := range parts {
-		parts[i] = strings.TrimSpace(parts[i])
-	}
-	parts = slices.DeleteFunc(parts, func(value string) bool {
-		return value == ""
-	})
-	w.Header().Set("Vary", strings.Join(parts, ", "))
+	w.Header().Set("Vary", strings.Join(append(parts, header), ", "))
 }
 
 var gzipWriterPool = sync.Pool{
@@ -724,7 +722,8 @@ func withGzipCompression(next http.Handler) http.Handler {
 			return
 		}
 		setVaryHeader(w, "Accept-Encoding")
-		if r == nil || r.Method == http.MethodHead || !acceptsGzip(r.Header.Get("Accept-Encoding")) {
+		if r == nil || r.Method == http.MethodHead ||
+			!slices.ContainsFunc(r.Header.Values("Accept-Encoding"), acceptsGzip) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -812,7 +811,7 @@ func (w *gzipResponseWriter) Close() error {
 }
 
 func acceptsGzip(headerValue string) bool {
-	for _, part := range strings.Split(headerValue, ",") {
+	for part := range strings.SplitSeq(headerValue, ",") {
 		token := strings.TrimSpace(part)
 		if token == "" {
 			continue
