@@ -81,11 +81,12 @@ tasks:
       - bash scripts/perf-css.sh
 
   perf:race:
-    desc: Check gzip responses and i18n under the race detector
+    desc: Check gzip responses, i18n, and E2E server logs under the race detector
     cmds:
       # Race instrumentation randomly drops sync.Pool entries; measure budgets without -race.
       - go test -race -run "^TestGzipResponse" -skip "^TestGzipResponseAllocationBudget$" ./framework/httpserver
       - go test -race ./framework/i18n
+      - go test -race -run "^TestFixtureServerLogSnapshots$" ./e2e
 
   perf:hotpaths:
     desc: Measure health dispatch and literal message hot paths
