@@ -235,15 +235,50 @@ func TestRegistryGenerationCombinesRootAndDynamicNotFoundCases(t *testing.T) {
 				ModelType:  "view.RootNotFoundView",
 			},
 			"author/_param__slug": {
-				Kind:       notFoundTemplate,
-				RouteID:    "author/_param__slug",
-				ModuleName: "r_not_found_author_param_slug",
-				ModelType:  "view.AuthorNotFoundView",
+				Kind:           notFoundTemplate,
+				RouteID:        "author/_param__slug",
+				PublicRouteID:  "author/_param__slug",
+				PublicSegments: segmentsFromRouteID("author/_param__slug"),
+				ModuleName:     "r_not_found_author_param_slug",
+				ModelType:      "view.AuthorNotFoundView",
 			},
 		},
 	)
 	require.NoError(t, err)
-	require.Contains(t, string(registry), `case "", "author/_param__slug":`)
+	require.Contains(t, string(registry), `case "author/_param__slug":`)
+	require.Contains(t, string(registry), `parseAuthorParamSlugParams(paramsPath)`)
+	require.Contains(t, string(registry), `parseRootParams(paramsPath)`)
+	require.Contains(t, string(registry), `pattern: "/author/_param__slug", byPath: true, depth: 2`)
+}
+
+func TestNotFoundMatcherDistinguishesGroupsAndPublicPaths(t *testing.T) {
+	owners := map[string]templateDef{"": {}}
+	for _, id := range []string{
+		"_group__docs",
+		"_group__docs/help",
+		"_group__docs/topic/_param__slug",
+		"_group__news/topic/_param__name",
+		"files/_catchall__parts",
+		"library/_optional_catchall__parts",
+		"storage/_catchall__parts/detail",
+	} {
+		segments := segmentsFromRouteID(id)
+		owners[id] = templateDef{
+			RouteID:        id,
+			PublicRouteID:  publicRouteIDFromSegments(segments),
+			PublicSegments: publicSegmentsFromSegments(segments),
+		}
+	}
+	var buffer bytes.Buffer
+	writeNotFoundMatcher(&buffer, owners)
+	source := buffer.String()
+	require.Contains(t, source, `pattern: "/", byPath: false, depth: 0`)
+	require.Contains(t, source, `pattern: "/help", byPath: true, depth: 1`)
+	require.Contains(t, source, `pattern: "/topic/_param__slug", byPath: false, depth: 2`)
+	require.Contains(t, source, `pattern: "/topic/_param__name", byPath: false, depth: 2`)
+	require.Contains(t, source, `pattern: "/files/_catchall__parts", byPath: true, depth: depth`)
+	require.Contains(t, source, `pattern: "/library/_optional_catchall__parts", byPath: true, depth: depth`)
+	require.Contains(t, source, `pattern: "/storage/_catchall__parts/detail", byPath: true, depth: depth`)
 }
 
 func TestRegistryGenerationDoesNotRequireRootErrorTemplate(t *testing.T) {

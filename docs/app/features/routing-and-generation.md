@@ -112,6 +112,17 @@ Route groups such as `_group__support` do not appear in the URL, but they still
 participate in route ownership. In the example above, `/help/missing` can render
 the `help/404.templ` page inside `help/layout.templ`.
 
+For an unmatched URL, the generator checks the public path one segment at a
+time, starting with the longest match. If several groups own the same public
+pattern, it tries the parent section. When a resolver returns
+`framework.ErrNotFound`, the matched route already identifies the group.
+
+For example, with German enabled, `/de/author/ada/unknown` can use
+`author/_param__slug/404.templ`. Both 404 resolvers receive `params.Slug`
+set to `"ada"`. The template still receives the full unmatched path,
+including `/de`. Run `go tool no-js gen -root .` to refresh generated routes
+after updating the tool.
+
 `404.templ` declares its own model type:
 
 ```templ

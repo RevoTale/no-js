@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/RevoTale/no-js/v2/framework/metagen"
+	frameworkrouter "github.com/RevoTale/no-js/v2/framework/router"
 )
 
 func writeNotFoundPageFunc(
@@ -19,22 +21,10 @@ func writeNotFoundPageFunc(
 	notFoundAssets map[string]metagen.ClientAssets,
 ) error {
 	notFoundKeys := make([]string, 0, len(notFounds))
-	dynamicNotFoundKeys := make([]string, 0, len(notFounds))
 	for routeID := range notFounds {
 		notFoundKeys = append(notFoundKeys, routeID)
-		if routeIDHasParams(routeID) {
-			dynamicNotFoundKeys = append(dynamicNotFoundKeys, routeID)
-		}
 	}
 	sort.Strings(notFoundKeys)
-	sort.Slice(dynamicNotFoundKeys, func(i int, j int) bool {
-		left := routeIDSegmentCount(dynamicNotFoundKeys[i])
-		right := routeIDSegmentCount(dynamicNotFoundKeys[j])
-		if left != right {
-			return left > right
-		}
-		return dynamicNotFoundKeys[i] < dynamicNotFoundKeys[j]
-	})
 
 	buffer.WriteString(
 		"func renderNotFoundPage(resolvers RouteResolvers, runtime framework.RuntimeContext[*view.Context], " +
@@ -45,7 +35,7 @@ func writeNotFoundPageFunc(
 	buffer.WriteString("\tif pathValue == \"\" {\n")
 	buffer.WriteString("\t\tpathValue = \"/\"\n")
 	buffer.WriteString("\t}\n")
-	buffer.WriteString("\trouteID := nearestNotFoundRouteID(notFound)\n")
+	buffer.WriteString("\trouteID, paramsPath := nearestNotFoundRoute(notFound)\n")
 	buffer.WriteString("\tr = withNotFoundRequestInfo(r, notFound)\n")
 	buffer.WriteString("\tappCtx := runtime.AppContext()\n")
 	buffer.WriteString("\tswitch routeID {\n")
@@ -181,131 +171,103 @@ func writeNotFoundPageFunc(
 	writeFinalizeNotFoundMetadataFunc(buffer)
 	writeClientAssetsSwitchFunc(buffer, "notFoundClientAssets", notFoundAssets)
 
-	buffer.WriteString("func nearestNotFoundRouteID(notFound framework.NotFoundContext) string {\n")
-	buffer.WriteString("\tfor _, candidate := range routeAncestry(notFound.MatchedRouteID) {\n")
-	buffer.WriteString("\t\tif routeID, ok := resolveNotFoundCandidateRouteID(candidate); ok {\n")
-	buffer.WriteString("\t\t\treturn routeID\n")
-	buffer.WriteString("\t\t}\n")
-	buffer.WriteString("\t}\n")
-	buffer.WriteString("\tfor _, candidate := range candidateRouteIDsFromPattern(notFound.MatchedRoutePattern) {\n")
-	buffer.WriteString("\t\tif routeID, ok := resolveNotFoundCandidateRouteID(candidate); ok {\n")
-	buffer.WriteString("\t\t\treturn routeID\n")
-	buffer.WriteString("\t\t}\n")
-	buffer.WriteString("\t}\n")
-	buffer.WriteString("\tfor _, candidate := range candidateRouteIDsFromPath(notFound.RequestPath) {\n")
-	buffer.WriteString("\t\tif routeID, ok := resolveNotFoundCandidateRouteID(candidate); ok {\n")
-	buffer.WriteString("\t\t\treturn routeID\n")
-	buffer.WriteString("\t\t}\n")
-	buffer.WriteString("\t}\n")
-	buffer.WriteString("\treturn \"\"\n")
-	buffer.WriteString("}\n\n")
-
-	buffer.WriteString("func resolveNotFoundCandidateRouteID(candidate string) (string, bool) {\n")
-	buffer.WriteString("\tif hasNotFoundTemplate(candidate) {\n")
-	buffer.WriteString("\t\treturn candidate, true\n")
-	buffer.WriteString("\t}\n")
-	buffer.WriteString("\tif candidate == \"\" {\n")
-	buffer.WriteString("\t\treturn \"\", false\n")
-	buffer.WriteString("\t}\n")
-	buffer.WriteString("\trouteID, ok := matchDynamicNotFoundTemplate(candidate)\n")
-	buffer.WriteString("\tif !ok {\n")
-	buffer.WriteString("\t\treturn \"\", false\n")
-	buffer.WriteString("\t}\n")
-	buffer.WriteString("\treturn routeID, true\n")
-	buffer.WriteString("}\n\n")
-
-	buffer.WriteString("func matchDynamicNotFoundTemplate(candidate string) (string, bool) {\n")
-	buffer.WriteString("\tif candidate == \"\" {\n")
-	buffer.WriteString("\t\treturn \"\", false\n")
-	buffer.WriteString("\t}\n")
-	if len(dynamicNotFoundKeys) > 0 {
-		buffer.WriteString("\trequestPath := \"/\" + candidate\n")
-	}
-	for _, routeID := range dynamicNotFoundKeys {
-		writef(
-			buffer,
-			"\tif _, ok := router.MatchPathPattern(%q, requestPath); ok {\n",
-			routePattern(notFounds[routeID].PublicRouteID),
-		)
-		writef(buffer, "\t\treturn %q, true\n", routeID)
-		buffer.WriteString("\t}\n")
-	}
-	buffer.WriteString("\treturn \"\", false\n")
-	buffer.WriteString("}\n\n")
-
-	buffer.WriteString("func hasNotFoundTemplate(routeID string) bool {\n")
-	buffer.WriteString("\tswitch routeID {\n")
-	if len(notFoundKeys) > 0 {
-		buffer.WriteString("\tcase ")
-		for idx, routeID := range notFoundKeys {
-			if idx > 0 {
-				buffer.WriteString(", ")
-			}
-			writef(buffer, "%q", routeID)
-		}
-		buffer.WriteString(":\n")
-	}
-	buffer.WriteString("\t\treturn true\n")
-	buffer.WriteString("\tdefault:\n")
-	buffer.WriteString("\t\treturn false\n")
-	buffer.WriteString("\t}\n")
-	buffer.WriteString("}\n\n")
-
-	buffer.WriteString("func candidateRouteIDsFromPattern(pattern string) []string {\n")
-	buffer.WriteString("\trouteID := normalizePatternRouteID(pattern)\n")
-	buffer.WriteString("\treturn routeAncestry(routeID)\n")
-	buffer.WriteString("}\n\n")
-
-	buffer.WriteString("func candidateRouteIDsFromPath(requestPath string) []string {\n")
-	buffer.WriteString("\trouteID := normalizeRequestRouteID(requestPath)\n")
-	buffer.WriteString("\treturn routeAncestry(routeID)\n")
-	buffer.WriteString("}\n\n")
-
-	buffer.WriteString("func normalizePatternRouteID(pattern string) string {\n")
-	buffer.WriteString("\trouteID := strings.TrimSpace(pattern)\n")
-	buffer.WriteString("\trouteID = strings.Trim(routeID, \"/\")\n")
-	buffer.WriteString("\treturn routeID\n")
-	buffer.WriteString("}\n\n")
-
-	buffer.WriteString("func normalizeRequestRouteID(requestPath string) string {\n")
-	buffer.WriteString("\trouteID := strings.TrimSpace(requestPath)\n")
-	buffer.WriteString("\trouteID = strings.Trim(routeID, \"/\")\n")
-	buffer.WriteString("\treturn routeID\n")
-	buffer.WriteString("}\n\n")
-
-	buffer.WriteString("func routeAncestry(routeID string) []string {\n")
-	buffer.WriteString("\trouteID = strings.TrimSpace(routeID)\n")
-	buffer.WriteString("\trouteID = strings.Trim(routeID, \"/\")\n")
-	buffer.WriteString("\tif routeID == \"\" {\n")
-	buffer.WriteString("\t\treturn []string{\"\"}\n")
-	buffer.WriteString("\t}\n")
-	buffer.WriteString("\tparts := strings.Split(routeID, \"/\")\n")
-	buffer.WriteString("\tout := make([]string, 0, len(parts)+1)\n")
-	buffer.WriteString("\tfor idx := len(parts); idx >= 1; idx-- {\n")
-	buffer.WriteString("\t\tout = append(out, strings.Join(parts[:idx], \"/\"))\n")
-	buffer.WriteString("\t}\n")
-	buffer.WriteString("\tout = append(out, \"\")\n")
-	buffer.WriteString("\treturn out\n")
-	buffer.WriteString("}\n\n")
+	writeNotFoundMatcher(buffer, notFounds)
 	return nil
 }
 
-func routeIDHasParams(routeID string) bool {
-	for _, segment := range segmentsFromRouteID(routeID) {
-		if segment.IsParam() {
-			return true
+func writeNotFoundMatcher(buffer *bytes.Buffer, notFounds map[string]templateDef) {
+	buffer.WriteString("func nearestNotFoundRoute(notFound framework.NotFoundContext) (string, string) {\n")
+	if len(notFounds) == 1 {
+		buffer.WriteString("\treturn \"\", \"/\"\n}\n\n")
+		return
+	}
+
+	owners := make([]templateDef, 0, len(notFounds)-1)
+	patternCounts := make(map[string]int)
+	for id, owner := range notFounds {
+		if id == "" {
+			continue
+		}
+		owners = append(owners, owner)
+		patternCounts[patternKeyForSegments(owner.PublicSegments)]++
+	}
+	sort.Slice(owners, func(i, j int) bool {
+		left, right := owners[i], owners[j]
+		if cmp := compareRouteSegmentSpecificity(left.PublicSegments, right.PublicSegments); cmp != 0 {
+			return cmp > 0
+		}
+		return left.RouteID < right.RouteID
+	})
+
+	buffer.WriteString(`
+	candidate := path.Clean("/" + notFoundStrippedPath(notFound))
+	depth := strings.Count(strings.TrimSuffix(candidate, "/"), "/")
+	owners := [...]struct {
+		id, pattern string
+		byPath bool
+		depth int
+	}{
+`)
+	for _, owner := range owners {
+		// Group-only and ambiguous patterns need an actual matched route to identify the owner.
+		byPath := owner.PublicRouteID != "" && patternCounts[patternKeyForSegments(owner.PublicSegments)] == 1
+		// Match each pattern once, at its own depth. Catch-alls consume the entire remaining path.
+		matchDepth := strconv.Itoa(len(owner.PublicSegments))
+		for _, segment := range owner.PublicSegments {
+			if segment.Kind == frameworkrouter.SegmentCatchAll || segment.Kind == frameworkrouter.SegmentOptionalCatchAll {
+				matchDepth = "depth"
+				break
+			}
+		}
+		writef(buffer, "\t\t{id: %q, pattern: %q, byPath: %t, depth: %s},\n",
+			owner.RouteID, routePattern(owner.PublicRouteID), byPath, matchDepth)
+	}
+	buffer.WriteString(`
+	}
+
+	// The internal ID includes route groups. Only ancestors of the matched route can own its 404.
+	matchedID := strings.Trim(notFound.MatchedRouteID, "/")
+	ownerID := ""
+	if matchedID != "" {
+		for _, owner := range owners {
+			if len(owner.id) > len(ownerID) && (matchedID == owner.id || strings.HasPrefix(matchedID, owner.id + "/")) {
+				ownerID = owner.id
+			}
+		}
+		if ownerID == "" {
+			return "", "/"
 		}
 	}
-	return false
+
+	// Parse the owner's path only. The full request path stays available to resolvers and templates.
+	pattern := notFound.MatchedRoutePattern
+	for {
+		for _, owner := range owners {
+			if owner.depth != depth || (ownerID != "" && owner.id != ownerID) {
+				continue
+			}
+			if ownerID == "" && pattern != "" && pattern != owner.pattern && !strings.HasPrefix(pattern, owner.pattern + "/") {
+				continue
+			}
+			if _, ok := router.MatchPathPattern(owner.pattern, candidate); !ok {
+				continue
+			}
+			if ownerID == "" && !owner.byPath {
+				// Ambiguous public path. Try its parent before considering a different branch.
+				break
+			}
+			return owner.id, candidate
+		}
+		end := strings.LastIndexByte(candidate, '/')
+		if end <= 0 {
+			return ownerID, "/"
+		}
+		candidate = candidate[:end]
+		depth--
+	}
 }
 
-func routeIDSegmentCount(routeID string) int {
-	routeID = strings.TrimSpace(routeID)
-	routeID = strings.Trim(routeID, "/")
-	if routeID == "" {
-		return 0
-	}
-	return len(strings.Split(routeID, "/"))
+`)
 }
 
 type paramAssignment struct {
@@ -363,7 +325,7 @@ func writeParamsAssignment(
 }
 
 func writeNotFoundParams(buffer *bytes.Buffer, indent string, contract routeContractDef) {
-	writef(buffer, "%sparams, _ := %s(notFoundStrippedPath(notFound))\n", indent, parseParamsFuncNameForContract(contract))
+	writef(buffer, "%sparams, _ := %s(paramsPath)\n", indent, parseParamsFuncNameForContract(contract))
 }
 
 func notFoundMetadataFuncName(notFound templateDef) string {

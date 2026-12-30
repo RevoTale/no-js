@@ -153,6 +153,13 @@ func TestDocsFeatureFixtureApp(t *testing.T) {
 	require.Equal(t, 404, report.AuthorMissing.Status)
 	require.Contains(t, report.AuthorMissing.Body, `id="author-not-found"`)
 	require.Contains(t, report.AuthorMissing.Body, `Unknown author /author/missing`)
+	require.Contains(t, report.AuthorMissing.Body, `<title data-metagen-managed="true">Unknown Author missing</title>`)
+
+	require.Equal(t, 404, report.AuthorUnmatched.Status)
+	require.Contains(t, report.AuthorUnmatched.Body, `<html lang="de">`)
+	require.Contains(t, report.AuthorUnmatched.Body, `id="author-not-found"`)
+	require.Contains(t, report.AuthorUnmatched.Body, `Unknown author /de/author/ada/unknown`)
+	require.Contains(t, report.AuthorUnmatched.Body, `<title data-metagen-managed="true">Unknown Author ada</title>`)
 
 	require.Equal(t, 500, report.AuthorError.Status)
 	require.Contains(t, report.AuthorError.ContentType, "text/plain")
@@ -560,6 +567,15 @@ func TestI18nPrefixAlwaysFixtureApp(t *testing.T) {
 	require.Contains(t, report.HelpNotFoundDE.Body, `data-locale="de"`)
 	require.Contains(t, report.HelpNotFoundDE.Body, `data-request-path="/help/fail"`)
 	require.Contains(t, report.HelpNotFoundDE.Body, `data-not-found-source="page_load"`)
+
+	require.Equal(t, 404, report.HelpUnmatchedDE.Status)
+	require.Contains(t, report.HelpUnmatchedDE.Body, `<html lang="de">`)
+	require.Contains(t, report.HelpUnmatchedDE.Body, `data-layout="support-help"`)
+	require.Contains(t, report.HelpUnmatchedDE.Body, `data-layout-locale="de"`)
+	require.Contains(t, report.HelpUnmatchedDE.Body, `id="help-not-found"`)
+	require.Contains(t, report.HelpUnmatchedDE.Body, `Support help: Seite nicht gefunden /de/help/missing`)
+	require.Contains(t, report.HelpUnmatchedDE.Body, `data-request-path="/de/help/missing"`)
+	require.Contains(t, report.HelpUnmatchedDE.Body, `data-not-found-source="unmatched_route"`)
 
 	require.Equal(t, 308, report.GreetRedirect.Status)
 	require.Equal(t, "/en/greet/ada", report.GreetRedirect.Location)
