@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.1.5](https://github.com/RevoTale/no-js/compare/v2.1.4...v2.1.5) (2026-12-30)
+
+
+### Bug Fixes
+
+* **assets:** skip disabled global assets when generating CSS and scripts ([#52](https://github.com/RevoTale/no-js/issues/52)) ([2c207f0](https://github.com/RevoTale/no-js/commit/2c207f0c963147143ff2d1153713c805070dd28d))
+* **cache:** preserve nil interface results across cached calls ([#55](https://github.com/RevoTale/no-js/issues/55)) ([96fde6e](https://github.com/RevoTale/no-js/commit/96fde6e75e8efdbda23e1d85f1cdd20582f14740))
+* **httpserver:** preserve mux path values and repeated header fields ([#54](https://github.com/RevoTale/no-js/issues/54)) ([04ec91b](https://github.com/RevoTale/no-js/commit/04ec91b7bec339cabad5ddaa4b150a0aec75aec0))
+* **routes:** render the nearest 404 for unmatched paths ([#50](https://github.com/RevoTale/no-js/issues/50)) ([f45e6b0](https://github.com/RevoTale/no-js/commit/f45e6b086f91856ab067e237e30d5302b55de6b9))
+
 ## [2.1.4](https://github.com/RevoTale/no-js/compare/v2.1.3...v2.1.4) (2026-12-29)
 
 
