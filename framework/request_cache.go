@@ -3,6 +3,7 @@ package framework
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"strings"
 	"sync"
 )
@@ -20,6 +21,11 @@ type requestCacheEntry struct {
 	err  error
 }
 
+// A nil interface has no dynamic type to check when another loader reuses the key.
+type cachedNil struct {
+	resultType reflect.Type
+}
+
 // WithRequestCache injects a request-scoped cache into the context.
 func WithRequestCache(ctx context.Context) context.Context {
 	if ctx == nil {
@@ -34,7 +40,8 @@ func WithRequestCache(ctx context.Context) context.Context {
 }
 
 // CachedCall executes fn once per key in the request-scoped cache and shares
-// the result with concurrent callers using the same context.
+// the result with concurrent callers using the same context. A nil interface
+// result can be reused with the same result type T.
 func CachedCall[T any](
 	ctx context.Context,
 	key string,
@@ -59,35 +66,33 @@ func CachedCall[T any](
 	if !exists {
 		entry = &requestCacheEntry{done: make(chan struct{})}
 		cache.entries[trimmedKey] = entry
-		cache.mu.Unlock()
-
-		entry.val, entry.err = fn(ctx)
-		close(entry.done)
-
-		if entry.err != nil {
-			return zero, entry.err
-		}
-
-		typed, castOK := entry.val.(T)
-		if !castOK {
-			return zero, fmt.Errorf("cached call type mismatch for key %q", trimmedKey)
-		}
-		return typed, nil
 	}
 	cache.mu.Unlock()
 
-	select {
-	case <-entry.done:
-	case <-ctx.Done():
-		return zero, ctx.Err()
+	if !exists {
+		entry.val, entry.err = fn(ctx)
+		if entry.err == nil && entry.val == nil {
+			entry.val = cachedNil{resultType: reflect.TypeFor[T]()}
+		}
+		close(entry.done)
+	} else {
+		select {
+		case <-entry.done:
+		case <-ctx.Done():
+			return zero, ctx.Err()
+		}
 	}
 
 	if entry.err != nil {
 		return zero, entry.err
 	}
-	typed, castOK := entry.val.(T)
-	if !castOK {
-		return zero, fmt.Errorf("cached call type mismatch for key %q", trimmedKey)
+	switch value := entry.val.(type) {
+	case cachedNil:
+		if value.resultType == reflect.TypeFor[T]() {
+			return zero, nil
+		}
+	case T:
+		return value, nil
 	}
-	return typed, nil
+	return zero, fmt.Errorf("cached call type mismatch for key %q", trimmedKey)
 }
