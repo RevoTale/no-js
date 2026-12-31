@@ -2,11 +2,14 @@ package framework
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"testing"
+	"time"
 
 	frameworki18n "github.com/RevoTale/no-js/v2/framework/i18n"
 	"github.com/RevoTale/no-js/v2/framework/metagen"
@@ -71,6 +74,75 @@ func TestPageOnlyRouteHandlerKeepsInternalRouteIDOnNotFound(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, "_group__marketing/about", runtime.notFoundContext.MatchedRouteID)
 	require.Equal(t, "/about", runtime.notFoundContext.MatchedRoutePattern)
+}
+
+func TestMetadataChainCancellation(t *testing.T) {
+	t.Parallel()
+
+	missing := fmt.Errorf("article: %w", ErrNotFound)
+	failed := errors.New("catalog unavailable")
+	canceled := fmt.Errorf("lookup: %w", context.Canceled)
+	joined := fmt.Errorf("navigation: %w", errors.Join(failed, context.Canceled))
+	for _, tc := range []struct {
+		name          string
+		pageErr       error
+		layoutErr     error
+		cancelRequest bool
+		want          error
+	}{
+		{name: "not found", pageErr: missing, want: missing},
+		{name: "server error", pageErr: failed, want: failed},
+		{name: "independent layout error", pageErr: missing, layoutErr: failed, want: failed},
+		{name: "joined layout error", pageErr: missing, layoutErr: joined, want: failed},
+		{name: "independent deadline", pageErr: missing, layoutErr: context.DeadlineExceeded, want: context.DeadlineExceeded},
+		{name: "page canceled its own lookup", pageErr: canceled, want: canceled},
+		{name: "request canceled", cancelRequest: true, want: context.Canceled},
+	} {
+		for _, api := range []string{"MetaGenContextChain", "MetaGenChain"} {
+			t.Run(api+"/"+tc.name, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+				defer cancel()
+				if tc.cancelRequest {
+					cancel()
+				}
+				layout := func(ctx context.Context) (metagen.Metadata, error) {
+					<-ctx.Done()
+					if tc.layoutErr != nil {
+						return metagen.Metadata{}, tc.layoutErr
+					}
+					return metagen.Metadata{}, fmt.Errorf("navigation: %w", ctx.Err())
+				}
+
+				var page PageModule[struct{}, EmptyParams, struct{}]
+				if api == "MetaGenContextChain" {
+					page.MetaGenContextChain = []PageMetaGenContext[struct{}, EmptyParams]{
+						func(meta MetaContext[struct{}], _ EmptyParams) (metagen.Metadata, error) {
+							return layout(meta.Context())
+						},
+						func(MetaContext[struct{}], EmptyParams) (metagen.Metadata, error) {
+							return metagen.Metadata{}, tc.pageErr
+						},
+					}
+				} else {
+					page.MetaGenChain = []PageMetaGen[struct{}, EmptyParams]{
+						func(ctx context.Context, _ struct{}, _ *http.Request, _ EmptyParams) (metagen.Metadata, error) {
+							return layout(ctx)
+						},
+						func(context.Context, struct{}, *http.Request, EmptyParams) (metagen.Metadata, error) {
+							return metagen.Metadata{}, tc.pageErr
+						},
+					}
+				}
+
+				req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/docs", nil)
+				_, err := resolveMetadata(&testPageRuntime{}, ctx, struct{}{}, req, EmptyParams{}, page)
+				require.ErrorIs(t, err, tc.want)
+				if !tc.cancelRequest {
+					require.NoError(t, ctx.Err())
+				}
+			})
+		}
+	}
 }
 
 func TestPageOnlyRouteHandlerPassesPartialFlagToCompose(t *testing.T) {

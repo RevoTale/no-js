@@ -2,6 +2,7 @@ package framework
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -458,7 +459,7 @@ func resolveMetadata[C any, P any, VM any](
 		return metagen.Metadata{}, nil
 	}
 
-	ctx, cancel := context.WithCancel(ctx)
+	chainCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
 	results := make([]metagen.Metadata, len(chain))
@@ -473,7 +474,8 @@ func resolveMetadata[C any, P any, VM any](
 				return
 			}
 			startedAt := time.Now()
-			meta, err := run(ctx, appCtx, r, params)
+			meta, err := run(chainCtx, appCtx, r, params)
+			errs[i] = metadataResolverError(ctx, chainCtx, err)
 			runtime.LogResolverTiming(ResolverTiming{
 				RoutePattern: module.Pattern,
 				Stage:        ResolverStageMetaGen,
@@ -482,7 +484,6 @@ func resolveMetadata[C any, P any, VM any](
 				Err:          err,
 			})
 			if err != nil {
-				errs[i] = err
 				cancel()
 				return
 			}
@@ -513,10 +514,10 @@ func resolveMetadataWithContext[C any, P any](
 		return metagen.Metadata{}, nil
 	}
 
-	ctx, cancel := context.WithCancel(ctx)
+	chainCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	metaCtx := metadataContextForResolve(runtime, ctx, appCtx, r)
+	metaCtx := metadataContextForResolve(runtime, chainCtx, appCtx, r)
 	results := make([]metagen.Metadata, len(chain))
 	errs := make([]error, len(chain))
 
@@ -530,6 +531,7 @@ func resolveMetadataWithContext[C any, P any](
 			}
 			startedAt := time.Now()
 			meta, err := run(metaCtx, params)
+			errs[i] = metadataResolverError(ctx, chainCtx, err)
 			runtime.LogResolverTiming(ResolverTiming{
 				RoutePattern: routePattern,
 				Stage:        ResolverStageMetaGen,
@@ -538,7 +540,6 @@ func resolveMetadataWithContext[C any, P any](
 				Err:          err,
 			})
 			if err != nil {
-				errs[i] = err
 				cancel()
 				return
 			}
@@ -553,6 +554,20 @@ func resolveMetadataWithContext[C any, P any](
 		}
 	}
 	return metagen.MergeAll(results...), nil
+}
+
+// A canceled layout can precede the page that failed in the chain.
+func metadataResolverError(parent, chain context.Context, err error) error {
+	if err == nil || chain.Err() != context.Canceled || parent.Err() != nil {
+		return err
+	}
+	// Only ignore cancellation on its own. A joined error can include an independent failure.
+	for cause := err; cause != nil; cause = errors.Unwrap(cause) {
+		if cause == context.Canceled {
+			return nil
+		}
+	}
+	return err
 }
 
 func metadataContextForResolve[C any](
