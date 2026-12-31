@@ -148,6 +148,11 @@ dispatch order. A later value replaces an earlier one with the same name.
 The framework always supplies `metagen:patch`. Full-page responses keep
 the original headers.
 
+Pass localized text as usual. The framework uses JSON Unicode escapes in
+the header so HTMX receives the original characters in titles, head markup,
+and event details. Keep payloads small because escaping can increase the
+header size.
+
 ## Trusted Escape Hatch
 
 If you need to inject trusted raw head HTML, `metagen.Metadata` also exposes
