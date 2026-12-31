@@ -27,48 +27,44 @@ func WriteHTMXHeaders(w http.ResponseWriter, patch Patch) error {
 		return nil
 	}
 
-	payload := map[string]Patch{
-		HTMXPatchEvent: patch,
-	}
-
-	encoded, err := json.Marshal(payload)
+	header := w.Header()
+	encoded, err := encodeHTMXEvents(header.Values(htmxAfterSettleHeader), patch)
 	if err != nil {
 		return fmt.Errorf("marshal htmx metadata patch: %w", err)
 	}
-
-	header := w.Header()
-	existing := strings.TrimSpace(header.Get(htmxAfterSettleHeader))
-	if existing == "" {
-		header.Set(htmxAfterSettleHeader, string(encoded))
-		return nil
-	}
-
-	merged, mergeErr := mergeJSONHeader(existing, payload)
-	if mergeErr != nil {
-		header.Set(htmxAfterSettleHeader, string(encoded))
-		return nil
-	}
-	header.Set(htmxAfterSettleHeader, merged)
+	header.Set(htmxAfterSettleHeader, string(encoded))
 	return nil
 }
 
-func mergeJSONHeader(existing string, newPayload map[string]Patch) (string, error) {
-	current := make(map[string]json.RawMessage)
-	if err := json.Unmarshal([]byte(existing), &current); err != nil {
-		return "", err
+func encodeHTMXEvents(fields []string, patch Patch) ([]byte, error) {
+	if len(fields) == 0 {
+		return json.Marshal(map[string]Patch{HTMXPatchEvent: patch})
 	}
+	events := make(map[string]any)
+	for _, field := range fields {
+		mergeHTMXEvents(events, field)
+	}
+	events[HTMXPatchEvent] = patch
+	return json.Marshal(events)
+}
 
-	for eventName, payload := range newPayload {
-		encodedPayload, err := json.Marshal(payload)
-		if err != nil {
-			return "", err
+func mergeHTMXEvents(events map[string]any, field string) {
+	field = strings.TrimSpace(field)
+	if strings.HasPrefix(field, "{") {
+		var details map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(field), &details); err != nil {
+			return
 		}
-		current[eventName] = encodedPayload
+		for name, detail := range details {
+			events[name] = detail
+		}
+		return
 	}
 
-	encoded, err := json.Marshal(current)
-	if err != nil {
-		return "", err
+	// HTMX also accepts comma-separated event names without details.
+	for name := range strings.SplitSeq(field, ",") {
+		if name = strings.TrimSpace(name); name != "" {
+			events[name] = struct{}{}
+		}
 	}
-	return string(encoded), nil
 }

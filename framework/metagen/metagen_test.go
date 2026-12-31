@@ -250,6 +250,41 @@ func TestWriteHTMXHeadersMergesJSONPayload(t *testing.T) {
 	require.True(t, ok)
 }
 
+func TestWriteHTMXHeadersPreservesAppEvents(t *testing.T) {
+	t.Parallel()
+
+	recorder := httptest.NewRecorder()
+	header := recorder.Header()
+	header.Add(htmxAfterSettleHeader, " saved, ,refresh, ")
+	header.Add(htmxAfterSettleHeader, `{"order":9007199254740993,"toast":"ready, set","refresh":false}`)
+	header.Add(htmxAfterSettleHeader, `{"broken":`)
+	header.Add(htmxAfterSettleHeader, `{"dialog":{"target":"#item"},"metagen:patch":{"title":"stale"}}`)
+	header.Add(htmxAfterSettleHeader, "finished")
+
+	require.NoError(t, WriteHTMXHeaders(recorder, Patch{Title: "Updated"}))
+	fields := header.Values(htmxAfterSettleHeader)
+	require.Len(t, fields, 1)
+	var events map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal([]byte(fields[0]), &events))
+	require.Len(t, events, 7)
+	require.Equal(t, "9007199254740993", string(events["order"]))
+	require.JSONEq(t, `"ready, set"`, string(events["toast"]))
+	require.JSONEq(t, `{"target":"#item"}`, string(events["dialog"]))
+	require.JSONEq(t, `{}`, string(events["saved"]))
+	require.JSONEq(t, `{}`, string(events["finished"]))
+	require.JSONEq(t, `false`, string(events["refresh"]))
+	require.JSONEq(t, `{"title":"Updated"}`, string(events[HTMXPatchEvent]))
+}
+
+func TestWriteHTMXHeadersTreatsNullAsEventName(t *testing.T) {
+	t.Parallel()
+
+	recorder := httptest.NewRecorder()
+	recorder.Header().Set(htmxAfterSettleHeader, "null")
+	require.NoError(t, WriteHTMXHeaders(recorder, Patch{Title: "Notes"}))
+	require.JSONEq(t, `{"null":{}, "metagen:patch":{"title":"Notes"}}`, recorder.Header().Get(htmxAfterSettleHeader))
+}
+
 func renderHeadToString(t *testing.T, meta Metadata) string {
 	t.Helper()
 
