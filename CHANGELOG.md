@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.7](https://github.com/RevoTale/no-js/compare/v2.1.6...v2.1.7) (2026-12-31)
+
+
+### Bug Fixes
+
+* **htmx:** preserve localized text in browser events ([#61](https://github.com/RevoTale/no-js/issues/61)) ([e234c56](https://github.com/RevoTale/no-js/commit/e234c56966ac7c4ff49267f1168748a74e169699))
+
 ## [2.1.6](https://github.com/RevoTale/no-js/compare/v2.1.5...v2.1.6) (2026-12-31)
 
 
