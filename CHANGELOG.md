@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.6](https://github.com/RevoTale/no-js/compare/v2.1.5...v2.1.6) (2026-12-31)
+
+
+### Bug Fixes
+
+* **htmx:** preserve app events when adding the metadata patch ([#59](https://github.com/RevoTale/no-js/issues/59)) ([3b87d29](https://github.com/RevoTale/no-js/commit/3b87d296bdbc51d380478292467fabae3948ed70))
+* **metadata:** preserve resolver errors when sibling lookups are canceled ([#57](https://github.com/RevoTale/no-js/issues/57)) ([abb603c](https://github.com/RevoTale/no-js/commit/abb603c072159ca916dbf0778a287e2fc7ca6f57))
+
 ## [2.1.5](https://github.com/RevoTale/no-js/compare/v2.1.4...v2.1.5) (2026-12-30)
 
 
