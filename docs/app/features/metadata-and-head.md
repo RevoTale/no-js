@@ -71,6 +71,12 @@ policy.
 
 ## 404 Metadata
 
+Page and layout metadata resolvers run concurrently. Return
+`framework.ErrNotFound` from a page metadata resolver to render the nearest
+404 page. Pass `meta.Context()` to database or HTTP calls so they can stop
+when another resolver fails. If a layout returns `meta.Context().Err()`
+after that cancellation, the original failure still determines the response.
+
 Generated 404 rendering uses `MetaGen...NotFound(...)` methods for not-found
 head fields. The metadata chain is root layout, matched route layouts, then the
 matched 404 metadata resolver. Generated rendering still applies
