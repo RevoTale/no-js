@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/RevoTale/no-js/v2/framework"
@@ -303,26 +305,22 @@ func TestMetaGenRunsConcurrentlyWithLoad(t *testing.T) {
 func TestMetaGenAndLoadShareRequestCachedLoader(t *testing.T) {
 	t.Parallel()
 
-	sharedStarted := make(chan struct{})
+	synctest.Test(t, checkSharedRequestLoader)
+}
+
+func checkSharedRequestLoader(t *testing.T) {
 	sharedRelease := make(chan struct{})
-	var sharedStartedOnce sync.Once
-
-	callCount := 0
-	var callCountMu sync.Mutex
-
+	var readers, loads atomic.Int32
 	loadShared := func(ctx context.Context) (string, error) {
+		readers.Add(1)
 		return framework.CachedCall(ctx, "shared-loader", func(context.Context) (string, error) {
-			callCountMu.Lock()
-			callCount++
-			callCountMu.Unlock()
-
-			sharedStartedOnce.Do(func() { close(sharedStarted) })
+			loads.Add(1)
 			<-sharedRelease
 			return "shared-data", nil
 		})
 	}
 
-	var rendered string
+	var rendered, title string
 	routeEngine, err := New(Config[*testAppContext]{
 		AppContext: &testAppContext{},
 		Handlers: []framework.RouteHandler[*testAppContext]{
@@ -353,43 +351,36 @@ func TestMetaGenAndLoadShareRequestCachedLoader(t *testing.T) {
 				},
 			},
 		},
-		RenderPage: func(_ *http.Request, _ http.ResponseWriter, component templ.Component, _ metagen.Metadata) error {
+		RenderPage: func(_ *http.Request, _ http.ResponseWriter, component templ.Component, meta metagen.Metadata) error {
 			var b bytes.Buffer
 			if err := component.Render(context.Background(), &b); err != nil {
 				return err
 			}
 			rendered = b.String()
+			title = meta.Title
 			return nil
 		},
 	})
 	require.NoError(t, err)
 
-	done := make(chan struct{})
+	var served bool
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/notes", nil)
 	go func() {
-		_ = routeEngine.ServeRoute(rec, req)
-		close(done)
+		served = routeEngine.ServeRoute(rec, req)
 	}()
+	synctest.Wait()
 
-	select {
-	case <-sharedStarted:
-	case <-time.After(time.Second):
-		require.FailNow(t, "shared loader did not start")
-	}
-
-	time.Sleep(50 * time.Millisecond)
-	callCountMu.Lock()
-	assert.Equal(t, 1, callCount, "expected shared loader to execute once for metagen + load")
-	callCountMu.Unlock()
+	assert.Equal(t, int32(2), readers.Load())
+	assert.Equal(t, int32(1), loads.Load())
+	assert.False(t, served)
 
 	close(sharedRelease)
-	select {
-	case <-done:
-	case <-time.After(time.Second):
-		require.FailNow(t, "route did not complete")
-	}
+	synctest.Wait()
 
+	assert.True(t, served)
+	assert.Equal(t, int32(1), loads.Load())
+	assert.Equal(t, "shared-data", title)
 	assert.Equal(t, "shared-data", rendered)
 }
 
