@@ -162,6 +162,10 @@ func (w *streamCaptureWriter) FlushCount() int {
 func TestHTTPServerCachePoliciesAndHTMX(t *testing.T) {
 	t.Parallel()
 
+	const afterSettle = "HX-Trigger-After-Settle"
+	const events = "notesLoaded, refreshCount"
+	const withPatch = `{"notesLoaded":{}, "refreshCount":{}, "metagen:patch":{}}`
+
 	staticDir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(staticDir, "file.txt"), []byte("asset"), 0o644))
 
@@ -194,6 +198,7 @@ func TestHTTPServerCachePoliciesAndHTMX(t *testing.T) {
 			func(next http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					w.Header().Add("Vary", "Accept-Language, Origin")
+					w.Header().Set(afterSettle, events)
 					next.ServeHTTP(w, r)
 				})
 			},
@@ -216,6 +221,7 @@ func TestHTTPServerCachePoliciesAndHTMX(t *testing.T) {
 	handler.ServeHTTP(recPage, httptest.NewRequest(http.MethodGet, "/notes", nil))
 	require.Equal(t, http.StatusOK, recPage.Code)
 	require.Equal(t, "html-cache", recPage.Header().Get("Cache-Control"))
+	require.Equal(t, events, recPage.Header().Get(afterSettle))
 	require.Contains(t, recPage.Header().Get("Vary"), "HX-Request")
 	require.Equal(t, "[layout]page[/layout]", strings.TrimSpace(recPage.Body.String()))
 
@@ -226,7 +232,7 @@ func TestHTTPServerCachePoliciesAndHTMX(t *testing.T) {
 	require.Equal(t, http.StatusOK, recHTMX.Code)
 	require.Equal(t, "live-cache", recHTMX.Header().Get("Cache-Control"))
 	require.Equal(t, "page", strings.TrimSpace(recHTMX.Body.String()))
-	require.NotEmpty(t, strings.TrimSpace(recHTMX.Header().Get("HX-Trigger-After-Settle")))
+	require.JSONEq(t, withPatch, recHTMX.Header().Get(afterSettle))
 	for _, rec := range []*httptest.ResponseRecorder{recPage, recHTMX} {
 		var fields []string
 		for _, line := range rec.Header().Values("Vary") {
@@ -243,7 +249,7 @@ func TestHTTPServerCachePoliciesAndHTMX(t *testing.T) {
 	handler.ServeHTTP(recHTMXNav, reqHTMXNav)
 	require.Equal(t, http.StatusOK, recHTMXNav.Code)
 	require.Equal(t, "live-nav-cache", recHTMXNav.Header().Get("Cache-Control"))
-	require.NotEmpty(t, strings.TrimSpace(recHTMXNav.Header().Get("HX-Trigger-After-Settle")))
+	require.JSONEq(t, withPatch, recHTMXNav.Header().Get(afterSettle))
 
 	recStatic := httptest.NewRecorder()
 	handler.ServeHTTP(recStatic, httptest.NewRequest(http.MethodGet, "/_assets/file.txt", nil))
