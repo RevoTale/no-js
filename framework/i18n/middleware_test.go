@@ -64,3 +64,34 @@ func TestMiddlewareCanonicalRedirectAndUnknownLocale(t *testing.T) {
 	handler.ServeHTTP(recNotFound, reqNotFound)
 	require.Equal(t, http.StatusNotFound, recNotFound.Code)
 }
+
+func TestMiddlewareEscapesRedirectPath(t *testing.T) {
+	t.Parallel()
+
+	const query = "?tag=a+b&tag=%23&next=%2fdocs"
+	for _, tc := range []struct {
+		mode PrefixMode
+		from string
+		to   string
+	}{
+		{PrefixAlways, "/note/C%23" + query, "/en/note/C%23" + query},
+		{PrefixAsNeeded, "/en/note/why%3F" + query, "/note/why%3F" + query},
+		{PrefixNever, "/uk/note/50%25", "/note/50%25"},
+		{PrefixAlways, "/UK/note/a%20b%2523?", "/uk/note/a%20b%2523?"},
+	} {
+		t.Run(string(tc.mode)+tc.from, func(t *testing.T) {
+			resolver, err := NewResolver(Config{
+				Locales:       []string{"en", "uk"},
+				DefaultLocale: "en",
+				PrefixMode:    tc.mode,
+			})
+			require.NoError(t, err)
+			handler := Middleware(MiddlewareConfig{Resolver: resolver})(http.NotFoundHandler())
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.from, nil))
+
+			require.Equal(t, http.StatusPermanentRedirect, rec.Code)
+			require.Equal(t, tc.to, rec.Header().Get("Location"))
+		})
+	}
+}

@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"net/http"
 	"regexp"
 	"strings"
 	"testing"
@@ -496,7 +497,8 @@ func TestMethodMatrixFixtureApp(t *testing.T) {
 }
 
 func TestI18nPrefixAlwaysFixtureApp(t *testing.T) {
-	report := loadPrefixAlwaysFixture(t)
+	_, server := startPreparedFixture(t, "i18nprefixalwaysapp")
+	report := loadPrefixAlwaysFixture(t, server)
 	require.Regexp(
 		t,
 		regexp.MustCompile(`^/_assets/[0-9a-f]{16}/styles/templ\.css$`),
@@ -579,6 +581,28 @@ func TestI18nPrefixAlwaysFixtureApp(t *testing.T) {
 
 	require.Equal(t, 308, report.GreetRedirect.Status)
 	require.Equal(t, "/en/greet/ada", report.GreetRedirect.Location)
+
+	for _, tc := range []struct{ path, name string }{
+		{"C%23", "C#"},
+		{"50%25", "50%"},
+		{"%D0%A9%D0%BE%3F", "Що?"},
+		{"%2523", "%23"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := secureHostOptions("prefix.example.test")
+			path := "/greet/" + tc.path + "?page=2"
+			redirect := requestFixture(t, server, http.MethodGet, path, nil, opts)
+			require.Equal(t, http.StatusPermanentRedirect, redirect.Status)
+			require.Equal(t, "/en"+path, redirect.Location)
+
+			page := requestFixture(t, server, http.MethodGet, redirect.Location, nil, opts)
+			require.Equal(t, http.StatusOK, page.Status)
+			require.Contains(t, page.Body, "<h1>Hello "+tc.name+"</h1>")
+			require.Contains(t, page.Body, `rel="canonical" href="https://prefix.example.test/en`+path+`"`)
+			require.Contains(t, page.Body, `hreflang="de" href="https://prefix.example.test/de`+path+`"`)
+			require.Contains(t, page.Body, `id="switch-de" href="https://prefix.example.test/de`+path+`"`)
+		})
+	}
 
 	require.Equal(t, 200, report.GreetEN.Status)
 	require.Contains(t, report.GreetEN.Body, `<html lang="en">`)

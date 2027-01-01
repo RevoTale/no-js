@@ -2,6 +2,7 @@ package i18n
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -37,11 +38,12 @@ func Middleware(cfg MiddlewareConfig) func(http.Handler) http.Handler {
 				return
 			}
 			if decision.ShouldRedirect {
-				target := decision.CanonicalPath
-				if strings.TrimSpace(r.URL.RawQuery) != "" {
-					target += "?" + r.URL.RawQuery
+				target := url.URL{
+					Path:       decision.CanonicalPath,
+					RawQuery:   r.URL.RawQuery,
+					ForceQuery: r.URL.ForceQuery,
 				}
-				http.Redirect(w, r, target, http.StatusPermanentRedirect)
+				http.Redirect(w, r, target.RequestURI(), http.StatusPermanentRedirect)
 				return
 			}
 

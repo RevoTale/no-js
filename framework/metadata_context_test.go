@@ -52,7 +52,7 @@ func TestMetadataContextAlternatesUseResolvedRootAndStripInternalQueryMarkers(t 
 		struct{}{},
 		newMetadataRequest(
 			t,
-			"https://request.example/note/hello?tag=go&__live=navigation",
+			"https://request.example/note/50%25%3F%23?tag=go&__live=navigation",
 			"de",
 		),
 		mustParseMetadataURL(t, "https://example.com/blog"),
@@ -67,9 +67,9 @@ func TestMetadataContextAlternatesUseResolvedRootAndStripInternalQueryMarkers(t 
 		"application/rss+xml": "/feed.xml?__live=navigation",
 	})
 	require.NoError(t, err)
-	require.Equal(t, "https://example.com/blog/de/note/hello?tag=go", alternates.Canonical)
-	require.Equal(t, "https://example.com/blog/note/hello?tag=go", alternates.Languages["en"])
-	require.Equal(t, "https://example.com/blog/de/note/hello?tag=go", alternates.Languages["de"])
+	require.Equal(t, "https://example.com/blog/de/note/50%25%3F%23?tag=go", alternates.Canonical)
+	require.Equal(t, "https://example.com/blog/note/50%25%3F%23?tag=go", alternates.Languages["en"])
+	require.Equal(t, "https://example.com/blog/de/note/50%25%3F%23?tag=go", alternates.Languages["de"])
 	require.Equal(t, "https://example.com/blog/feed.xml", alternates.Types["application/rss+xml"])
 }
 
