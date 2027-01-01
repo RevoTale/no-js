@@ -29,6 +29,18 @@ When you stay on the default path, `httpserver.NewApp(...)` does this for you:
 - uses `public, max-age=3600, s-maxage=3600` as the default cache policy for
   HTML, static assets, health, and generic error responses
 
+The server checks every `Accept-Encoding` line. One `gzip` entry with a
+positive weight or no explicit weight allows compression. For example,
+`br` on one line and `gzip;q=0.75` on another allow gzip. Changing the
+second line to `gzip;q=0` leaves the response uncompressed.
+
+Gzip follows the final response status. An `ExtraRoutes` handler can send
+`103 Early Hints` before the final response. The middleware skips compression
+for bodyless responses such as `205 Reset Content`. When Go's `net/http`
+serves a single or multipart `206 Partial Content` response, gzip leaves the
+selected bytes intact. If the server ignores `Range` or receives a stale
+`If-Range`, the full `200 OK` response remains eligible for gzip.
+
 ## `App Bundle`
 
 `generated.Bundle(appContext)` returns the `App Bundle` that `NewApp(...)`
@@ -66,9 +78,14 @@ handler, err := httpserver.NewApp(httpserver.Config[*view.Context]{
 Supported `Custom Config` fields:
 
 - `ExtraRoutes`
-  Mount extra handlers on a dedicated `http.ServeMux`.
+  Mount extra handlers on a dedicated `http.ServeMux`. For example, a
+  handler registered for `GET /preview/{name}` can read `r.Pattern` and
+  use `r.PathValue("name")` to get `ada` from `/preview/ada`.
 - `MainMiddlewares`
-  Wrap the main generated route handler.
+  Wrap the main generated route handler. Use
+  `w.Header().Add("Vary", "Accept-Language")` before calling the next handler
+  if the response depends on that header. HTML and HTMX responses keep it
+  alongside `Accept-Encoding` and `HX-Request`.
 - `CachePolicies`
   Override cache headers for HTML, HTMX, static, health, and error responses.
 - `StaticAssets`

@@ -325,11 +325,11 @@ func tryServeMux(mux *http.ServeMux, w http.ResponseWriter, r *http.Request) boo
 	if mux == nil || r == nil {
 		return false
 	}
-	handler, pattern := mux.Handler(r)
-	if strings.TrimSpace(pattern) == "" || handler == nil {
+	if _, pattern := mux.Handler(r); pattern == "" {
 		return false
 	}
-	handler.ServeHTTP(w, r)
+	// Handler only probes the match. ServeHTTP populates Request.Pattern and PathValue.
+	mux.ServeHTTP(w, r)
 	return true
 }
 
@@ -691,27 +691,25 @@ func setVaryHeader(w http.ResponseWriter, header string) {
 		return
 	}
 
-	current := strings.TrimSpace(w.Header().Get("Vary"))
-	if current == "" {
+	values := w.Header().Values("Vary")
+	if len(values) == 0 {
 		w.Header().Set("Vary", header)
 		return
 	}
 
-	for _, existing := range strings.Split(current, ",") {
-		if strings.EqualFold(strings.TrimSpace(existing), header) {
-			return
+	parts := make([]string, 0, len(values)+1)
+	for _, line := range values {
+		for part := range strings.SplitSeq(line, ",") {
+			part = strings.TrimSpace(part)
+			if part == "*" || strings.EqualFold(part, header) {
+				return
+			}
+			if part != "" {
+				parts = append(parts, part)
+			}
 		}
 	}
-
-	parts := strings.Split(current, ",")
-	parts = append(parts, header)
-	for i := range parts {
-		parts[i] = strings.TrimSpace(parts[i])
-	}
-	parts = slices.DeleteFunc(parts, func(value string) bool {
-		return value == ""
-	})
-	w.Header().Set("Vary", strings.Join(parts, ", "))
+	w.Header().Set("Vary", strings.Join(append(parts, header), ", "))
 }
 
 var gzipWriterPool = sync.Pool{
@@ -724,15 +722,13 @@ func withGzipCompression(next http.Handler) http.Handler {
 			return
 		}
 		setVaryHeader(w, "Accept-Encoding")
-		if r == nil || r.Method == http.MethodHead || !acceptsGzip(r.Header.Get("Accept-Encoding")) {
+		if r == nil || r.Method == http.MethodHead ||
+			!slices.ContainsFunc(r.Header.Values("Accept-Encoding"), acceptsGzip) {
 			next.ServeHTTP(w, r)
 			return
 		}
 
-		gzipWriter := &gzipResponseWriter{
-			ResponseWriter: w,
-			compress:       true,
-		}
+		gzipWriter := &gzipResponseWriter{ResponseWriter: w}
 		defer func() {
 			_ = gzipWriter.Close()
 		}()
@@ -744,7 +740,6 @@ func withGzipCompression(next http.Handler) http.Handler {
 type gzipResponseWriter struct {
 	http.ResponseWriter
 	writer      *gzip.Writer
-	compress    bool
 	wroteHeader bool
 }
 
@@ -752,10 +747,17 @@ func (w *gzipResponseWriter) WriteHeader(statusCode int) {
 	if w.wroteHeader {
 		return
 	}
+	if statusCode >= 100 && statusCode < 200 {
+		// Only a protocol switch ends the HTTP response here.
+		w.wroteHeader = statusCode == http.StatusSwitchingProtocols
+		w.ResponseWriter.WriteHeader(statusCode)
+		return
+	}
 	w.wroteHeader = true
 
-	if !w.compress || !isBodyAllowedForStatus(statusCode) {
-		w.compress = false
+	// Leave bodyless responses empty and preserve the bytes selected by range handlers.
+	switch statusCode {
+	case http.StatusNoContent, http.StatusResetContent, http.StatusPartialContent, http.StatusNotModified:
 		w.ResponseWriter.WriteHeader(statusCode)
 		return
 	}
@@ -763,7 +765,6 @@ func (w *gzipResponseWriter) WriteHeader(statusCode int) {
 	header := w.Header()
 	if strings.TrimSpace(header.Get("Content-Encoding")) != "" ||
 		alreadyCompressedContentType(header.Get("Content-Type")) {
-		w.compress = false
 		w.ResponseWriter.WriteHeader(statusCode)
 		return
 	}
@@ -779,7 +780,7 @@ func (w *gzipResponseWriter) Write(content []byte) (int, error) {
 	if !w.wroteHeader {
 		w.WriteHeader(http.StatusOK)
 	}
-	if !w.compress {
+	if w.writer == nil {
 		return w.ResponseWriter.Write(content)
 	}
 	return w.writer.Write(content)
@@ -798,7 +799,7 @@ func (w *gzipResponseWriter) Flush() {
 }
 
 func (w *gzipResponseWriter) Close() error {
-	if !w.compress || w.writer == nil {
+	if w.writer == nil {
 		return nil
 	}
 	writer := w.writer
@@ -809,15 +810,8 @@ func (w *gzipResponseWriter) Close() error {
 	return err
 }
 
-func isBodyAllowedForStatus(statusCode int) bool {
-	if statusCode >= 100 && statusCode < 200 {
-		return false
-	}
-	return statusCode != http.StatusNoContent && statusCode != http.StatusNotModified
-}
-
 func acceptsGzip(headerValue string) bool {
-	for _, part := range strings.Split(headerValue, ",") {
+	for part := range strings.SplitSeq(headerValue, ",") {
 		token := strings.TrimSpace(part)
 		if token == "" {
 			continue

@@ -209,13 +209,15 @@ func TestBuildAlternatesPrefixAsNeeded(t *testing.T) {
 func TestBuildHTMXPatchAndWriteHeaders(t *testing.T) {
 	t.Parallel()
 
+	const title = "Київ · Café 東京 🐈"
 	patch, err := BuildHTMXPatch(Metadata{
-		Title:       "Notes",
-		Description: "A notes feed",
+		Title:       title,
+		Description: "Опис нотатки 📬",
 		Stylesheets: []string{"/_assets/hash/styles/templ.css"},
 	})
 	require.NoError(t, err)
-	require.Equal(t, "Notes", patch.Title)
+	require.Equal(t, title, patch.Title)
+	require.Contains(t, patch.Head, "Опис нотатки 📬")
 	require.NotContains(t, patch.Head, "<title")
 	require.Contains(t, patch.Head, `name="description"`)
 	require.Contains(t, patch.Head, `rel="stylesheet" href="/_assets/hash/styles/templ.css"`)
@@ -224,13 +226,29 @@ func TestBuildHTMXPatchAndWriteHeaders(t *testing.T) {
 	require.NoError(t, WriteHTMXHeaders(recorder, patch))
 
 	rawHeader := recorder.Header().Get("HX-Trigger-After-Settle")
-	require.NotEmpty(t, strings.TrimSpace(rawHeader))
+	require.Regexp(t, `^[ -~]+$`, rawHeader)
 
 	payload := make(map[string]Patch)
 	require.NoError(t, json.Unmarshal([]byte(rawHeader), &payload))
 	eventPayload, ok := payload[HTMXPatchEvent]
 	require.True(t, ok)
-	require.Equal(t, "Notes", eventPayload.Title)
+	require.Equal(t, patch, eventPayload)
+}
+
+func TestWriteHTMXHeadersPreservesLocalizedEvents(t *testing.T) {
+	t.Parallel()
+
+	recorder := httptest.NewRecorder()
+	header := recorder.Header()
+	header.Add(htmxAfterSettleHeader, `{"сповіщення":{"message":"Збережено ☕","literal":"\\u1234"}}`)
+	require.NoError(t, WriteHTMXHeaders(recorder, Patch{Title: "Нотатки\x7f"}))
+
+	raw := header.Get(htmxAfterSettleHeader)
+	require.Regexp(t, `^[ -~]+$`, raw)
+	require.JSONEq(t, `{
+		"сповіщення":{"message":"Збережено ☕","literal":"\\u1234"},
+		"metagen:patch":{"title":"Нотатки\u007f"}
+	}`, raw)
 }
 
 func TestWriteHTMXHeadersMergesJSONPayload(t *testing.T) {
@@ -248,6 +266,41 @@ func TestWriteHTMXHeadersMergesJSONPayload(t *testing.T) {
 	require.True(t, ok)
 	_, ok = out[HTMXPatchEvent]
 	require.True(t, ok)
+}
+
+func TestWriteHTMXHeadersPreservesAppEvents(t *testing.T) {
+	t.Parallel()
+
+	recorder := httptest.NewRecorder()
+	header := recorder.Header()
+	header.Add(htmxAfterSettleHeader, " saved, ,refresh, ")
+	header.Add(htmxAfterSettleHeader, `{"order":9007199254740993,"toast":"ready, set","refresh":false}`)
+	header.Add(htmxAfterSettleHeader, `{"broken":`)
+	header.Add(htmxAfterSettleHeader, `{"dialog":{"target":"#item"},"metagen:patch":{"title":"stale"}}`)
+	header.Add(htmxAfterSettleHeader, "finished")
+
+	require.NoError(t, WriteHTMXHeaders(recorder, Patch{Title: "Updated"}))
+	fields := header.Values(htmxAfterSettleHeader)
+	require.Len(t, fields, 1)
+	var events map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal([]byte(fields[0]), &events))
+	require.Len(t, events, 7)
+	require.Equal(t, "9007199254740993", string(events["order"]))
+	require.JSONEq(t, `"ready, set"`, string(events["toast"]))
+	require.JSONEq(t, `{"target":"#item"}`, string(events["dialog"]))
+	require.JSONEq(t, `{}`, string(events["saved"]))
+	require.JSONEq(t, `{}`, string(events["finished"]))
+	require.JSONEq(t, `false`, string(events["refresh"]))
+	require.JSONEq(t, `{"title":"Updated"}`, string(events[HTMXPatchEvent]))
+}
+
+func TestWriteHTMXHeadersTreatsNullAsEventName(t *testing.T) {
+	t.Parallel()
+
+	recorder := httptest.NewRecorder()
+	recorder.Header().Set(htmxAfterSettleHeader, "null")
+	require.NoError(t, WriteHTMXHeaders(recorder, Patch{Title: "Notes"}))
+	require.JSONEq(t, `{"null":{}, "metagen:patch":{"title":"Notes"}}`, recorder.Header().Get(htmxAfterSettleHeader))
 }
 
 func renderHeadToString(t *testing.T, meta Metadata) string {

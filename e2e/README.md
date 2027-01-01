@@ -51,11 +51,13 @@ go tool no-js gen assets -root .
   - Colocated route and component TypeScript bundled into route-level module scripts
   - Route-level client assets are present only on pages that use them
   - 404 pages receive their own route-level stylesheet
+  - Switching off explicit assets removes `site.css` while route and component assets remain available over HTTP
 
 - `templcssapp`
   - Root page rendering
   - Root metadata and `metagen.Head(...)`
   - Global templ CSS asset generation
+  - The generated stylesheet remains available when explicit assets are disabled
   - Shared `web/components` CSS
   - Explicit templ CSS variants
   - HTMX partial head patching
@@ -75,6 +77,7 @@ go tool no-js gen assets -root .
   - `MetaContext` canonical URLs, hreflang alternates, and Open Graph URLs
   - Request-scoped cache deduplication through `framework.CachedCall(...)`
   - Grouped routes, slot defaults, dynamic params, nested not found, and error handling
+  - Dynamic 404 metadata receives the author's slug for unmatched descendants
   - Method routes via `route.go`
   - Discovery conventions: `robots.go`, `feed.go`, nested `feed.go`, and sitemap chunks
   - Fingerprinted static assets, public files, health endpoint, and templ CSS bundling
@@ -118,10 +121,15 @@ go tool no-js gen assets -root .
 
 - `i18nprefixalwaysapp`
   - Built-in i18n with `PrefixAlways`
+  - Matched and unmatched paths keep the grouped help layout and locale on 404 responses
   - Canonical redirects from unprefixed to prefixed routes
   - Generated typed message helpers, switch URLs, and localized head metadata
   - No `web/assets` source directory; global templ CSS must still be bundled and loaded
   - Bundled templ CSS checks against the localized rendered component class
+
+- `notfoundmetadataapp`
+  - Route-local layout and metadata on both resolver errors and unmatched URLs
+  - Root fallback for unrelated paths that share part of a section name
 
 - `customruntimeapp`
   - `httpserver.CustomConfig` static prefix override

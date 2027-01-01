@@ -67,11 +67,13 @@ Supported values: `auto`, `enabled`, `disabled`
 - `server.features.i18n_routing`
   Locale-prefixed routing support. `auto` enables it when `web/i18n` exists.
 - `server.features.static_assets`
-  Build explicit global hashed assets from `web/assets`. `auto` enables it
-  when `web/assets` exists. You do not need this flag for colocated route or
-  component CSS/JS/TS, or for templ CSS; those pipelines build their own assets
-  when their source files exist. At startup, no-js serves whatever the build
-  wrote to `web/assets-build`.
+  Build explicit global assets from `project.assets_dir` (default `web/assets`).
+  `auto` enables this when the directory exists. With `disabled`, the next
+  `go tool no-js gen assets -root .` skips that directory and removes its
+  files from the build output. Client Assets and templ CSS still build.
+  For example, `web/assets/site.css` drops out of the bundle while
+  `web/routes/page.css` still produces `routes/page.css`. Remove any explicit
+  links to `site.css` from your app. At startup, no-js serves the built files.
 - `server.features.health_endpoint`
   Health endpoint support. `auto` enables it by default.
 

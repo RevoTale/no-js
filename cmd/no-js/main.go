@@ -150,9 +150,12 @@ func generateAssets(layout projectlayout.ProjectLayout) error {
 		return cleanStaticAssetOutput(layout)
 	}
 
-	sourceDir := strings.TrimSpace(layout.StaticAssets.SourceDir)
-	if sourceDir == "" {
-		return errors.New("static assets source dir is required")
+	sourceDir := ""
+	if layout.ServerFeatures.StaticAssets {
+		sourceDir = strings.TrimSpace(layout.StaticAssets.SourceDir)
+		if sourceDir == "" {
+			return errors.New("static assets source dir is required")
+		}
 	}
 	outDir := strings.TrimSpace(layout.StaticAssets.OutDir)
 	if outDir == "" {

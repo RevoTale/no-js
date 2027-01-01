@@ -71,6 +71,12 @@ policy.
 
 ## 404 Metadata
 
+Page and layout metadata resolvers run concurrently. Return
+`framework.ErrNotFound` from a page metadata resolver to render the nearest
+404 page. Pass `meta.Context()` to database or HTTP calls so they can stop
+when another resolver fails. If a layout returns `meta.Context().Err()`
+after that cancellation, the original failure still determines the response.
+
 Generated 404 rendering uses `MetaGen...NotFound(...)` methods for not-found
 head fields. The metadata chain is root layout, matched route layouts, then the
 matched 404 metadata resolver. Generated rendering still applies
@@ -125,7 +131,27 @@ On HTMX partial requests, `no-js`:
 - keeps running the same metadata resolver
 - sends a metadata patch through response headers
 
-Most apps keep one metadata path for both full-page and HTMX rendering.
+The patch uses the `metagen:patch` event in `HX-Trigger-After-Settle`.
+Middleware can add [HTMX events](https://htmx.org/headers/hx-trigger/)
+before calling the next handler. This example adds two events without
+details and a toast message.
+
+```go
+w.Header().Add("HX-Trigger-After-Settle", "notesLoaded, refreshCount")
+w.Header().Add("HX-Trigger-After-Settle", `{"showToast":{"message":"Saved"}}`)
+next.ServeHTTP(w, r)
+```
+
+On a partial response, `no-js` combines these events and the patch in one
+JSON object. Use distinct names and keep event handlers independent of
+dispatch order. A later value replaces an earlier one with the same name.
+The framework always supplies `metagen:patch`. Full-page responses keep
+the original headers.
+
+Pass localized text as usual. The framework uses JSON Unicode escapes in
+the header so HTMX receives the original characters in titles, head markup,
+and event details. Keep payloads small because escaping can increase the
+header size.
 
 ## Trusted Escape Hatch
 

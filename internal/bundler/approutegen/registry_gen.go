@@ -61,6 +61,9 @@ func generateRegistrySource(
 	if len(slotOwners) > 0 {
 		importLines = append(importLines, "\"sync\"")
 	}
+	if len(notFounds) > 1 {
+		importLines = append(importLines, "\"path\"")
+	}
 	if anyParamsUseSlice(contracts) {
 		importLines = append(importLines, "\"slices\"")
 	}
@@ -217,7 +220,7 @@ func generateRegistrySource(
 	buffer.WriteString("		return \"/\"\n")
 	buffer.WriteString("	}\n")
 	buffer.WriteString("	locale := strings.TrimSpace(notFound.Locale)\n")
-	buffer.WriteString("	if locale == \"\" {\n")
+	buffer.WriteString("	if locale == \"\" || notFound.MatchedRouteID != \"\" || notFound.MatchedRoutePattern != \"\" {\n")
 	buffer.WriteString("		return requestPath\n")
 	buffer.WriteString("	}\n")
 	buffer.WriteString("	prefix := \"/\" + locale\n")

@@ -41,7 +41,11 @@ func (Resolver) ResolveAuthorParamSlugPage(
 }
 ```
 
-The cache key is app-defined. The sharing scope is one request only.
+Choose one key per lookup and reuse the same result type within a request.
+For example, an optional banner loader returning `(templ.Component, error)`
+can return `(nil, nil)` when no banner is available. Later calls with the
+same key and result type receive `nil` without running the loader again.
+The next request starts with an empty cache.
 
 ## HTMX Partial Requests
 

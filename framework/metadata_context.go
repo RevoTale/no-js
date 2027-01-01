@@ -137,14 +137,7 @@ func requestPathWithQuery(r *http.Request) string {
 	if r == nil || r.URL == nil {
 		return "/"
 	}
-	pathValue := strings.TrimSpace(r.URL.Path)
-	if pathValue == "" {
-		pathValue = "/"
-	}
-	if strings.TrimSpace(r.URL.RawQuery) == "" {
-		return pathValue
-	}
-	return pathValue + "?" + strings.TrimSpace(r.URL.RawQuery)
+	return r.URL.RequestURI()
 }
 
 func joinRootAndPath(root *url.URL, pathValue string, query url.Values) *url.URL {

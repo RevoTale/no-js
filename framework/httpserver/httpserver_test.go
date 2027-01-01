@@ -162,6 +162,10 @@ func (w *streamCaptureWriter) FlushCount() int {
 func TestHTTPServerCachePoliciesAndHTMX(t *testing.T) {
 	t.Parallel()
 
+	const afterSettle = "HX-Trigger-After-Settle"
+	const events = "notesLoaded, refreshCount"
+	const withPatch = `{"notesLoaded":{}, "refreshCount":{}, "metagen:patch":{}}`
+
 	staticDir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(staticDir, "file.txt"), []byte("asset"), 0o644))
 
@@ -190,6 +194,15 @@ func TestHTTPServerCachePoliciesAndHTMX(t *testing.T) {
 			URLPrefix: "/_assets/",
 			Dir:       staticDir,
 		},
+		MainMiddlewares: []func(http.Handler) http.Handler{
+			func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Add("Vary", "Accept-Language, Origin")
+					w.Header().Set(afterSettle, events)
+					next.ServeHTTP(w, r)
+				})
+			},
+		},
 		CachePolicies: CachePolicies{
 			HTML:           "html-cache",
 			Live:           "live-cache",
@@ -208,6 +221,7 @@ func TestHTTPServerCachePoliciesAndHTMX(t *testing.T) {
 	handler.ServeHTTP(recPage, httptest.NewRequest(http.MethodGet, "/notes", nil))
 	require.Equal(t, http.StatusOK, recPage.Code)
 	require.Equal(t, "html-cache", recPage.Header().Get("Cache-Control"))
+	require.Equal(t, events, recPage.Header().Get(afterSettle))
 	require.Contains(t, recPage.Header().Get("Vary"), "HX-Request")
 	require.Equal(t, "[layout]page[/layout]", strings.TrimSpace(recPage.Body.String()))
 
@@ -218,7 +232,16 @@ func TestHTTPServerCachePoliciesAndHTMX(t *testing.T) {
 	require.Equal(t, http.StatusOK, recHTMX.Code)
 	require.Equal(t, "live-cache", recHTMX.Header().Get("Cache-Control"))
 	require.Equal(t, "page", strings.TrimSpace(recHTMX.Body.String()))
-	require.NotEmpty(t, strings.TrimSpace(recHTMX.Header().Get("HX-Trigger-After-Settle")))
+	require.JSONEq(t, withPatch, recHTMX.Header().Get(afterSettle))
+	for _, rec := range []*httptest.ResponseRecorder{recPage, recHTMX} {
+		var fields []string
+		for _, line := range rec.Header().Values("Vary") {
+			for field := range strings.SplitSeq(line, ",") {
+				fields = append(fields, strings.TrimSpace(field))
+			}
+		}
+		require.ElementsMatch(t, []string{"Accept-Encoding", "Accept-Language", "Origin", "HX-Request"}, fields)
+	}
 
 	reqHTMXNav := httptest.NewRequest(http.MethodGet, "/notes?__live=navigation", nil)
 	reqHTMXNav.Header.Set("HX-Request", "true")
@@ -226,7 +249,7 @@ func TestHTTPServerCachePoliciesAndHTMX(t *testing.T) {
 	handler.ServeHTTP(recHTMXNav, reqHTMXNav)
 	require.Equal(t, http.StatusOK, recHTMXNav.Code)
 	require.Equal(t, "live-nav-cache", recHTMXNav.Header().Get("Cache-Control"))
-	require.NotEmpty(t, strings.TrimSpace(recHTMXNav.Header().Get("HX-Trigger-After-Settle")))
+	require.JSONEq(t, withPatch, recHTMXNav.Header().Get(afterSettle))
 
 	recStatic := httptest.NewRecorder()
 	handler.ServeHTTP(recStatic, httptest.NewRequest(http.MethodGet, "/_assets/file.txt", nil))
@@ -238,6 +261,18 @@ func TestHTTPServerCachePoliciesAndHTMX(t *testing.T) {
 	require.Equal(t, http.StatusOK, recHealth.Code)
 	require.Equal(t, "health-cache", recHealth.Header().Get("Cache-Control"))
 	require.Equal(t, "ok", strings.TrimSpace(recHealth.Body.String()))
+}
+
+func TestVaryHeaderRecognizesExistingFieldsAcrossLines(t *testing.T) {
+	t.Parallel()
+
+	for _, line := range []string{"Origin, hx-request", "*"} {
+		rec := httptest.NewRecorder()
+		rec.Header().Add("Vary", "Accept-Language")
+		rec.Header().Add("Vary", line)
+		setVaryHeader(rec, "HX-Request")
+		require.Equal(t, []string{"Accept-Language", line}, rec.Header().Values("Vary"))
+	}
 }
 
 func TestHTTPServerGzipCompression(t *testing.T) {
@@ -283,6 +318,26 @@ func TestHTTPServerGzipCompression(t *testing.T) {
 	require.Equal(t, "gzip", recPage.Header().Get("Content-Encoding"))
 	require.Contains(t, recPage.Header().Get("Vary"), "Accept-Encoding")
 	require.Equal(t, "[layout]page[/layout]", strings.TrimSpace(ungzipBody(t, recPage.Body.Bytes())))
+
+	for _, tc := range []struct{ second, encoding string }{
+		{"gzip;q=0.75", "gzip"},
+		{"gzip;q=0", ""},
+	} {
+		t.Run(tc.second, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/notes", nil)
+			req.Header.Add("Accept-Encoding", "br")
+			req.Header.Add("Accept-Encoding", tc.second)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			require.Equal(t, http.StatusOK, rec.Code)
+			require.Equal(t, tc.encoding, rec.Header().Get("Content-Encoding"))
+			body := rec.Body.String()
+			if tc.encoding == "gzip" {
+				body = ungzipBody(t, rec.Body.Bytes())
+			}
+			require.Equal(t, "[layout]page[/layout]", strings.TrimSpace(body))
+		})
+	}
 
 	reqStatic := httptest.NewRequest(http.MethodGet, "/_assets/file.txt", nil)
 	reqStatic.Header.Set("Accept-Encoding", "gzip")
@@ -1022,6 +1077,9 @@ func TestHTTPServerKeepsExtraRoutesOutsideMainMiddlewaresAndPublicFiles(t *testi
 			mux.HandleFunc("/robots.txt", func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = io.WriteString(w, "extra")
 			})
+			mux.HandleFunc("GET /preview/{name}", func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.WriteString(w, r.Pattern+"="+r.PathValue("name"))
+			})
 			return nil
 		},
 	})
@@ -1044,6 +1102,12 @@ func TestHTTPServerKeepsExtraRoutesOutsideMainMiddlewaresAndPublicFiles(t *testi
 	require.Equal(t, http.StatusOK, recExtra.Code)
 	require.Empty(t, strings.TrimSpace(recExtra.Header().Get("X-Main-Middleware")))
 	require.Equal(t, "extra", strings.TrimSpace(recExtra.Body.String()))
+
+	recPreview := httptest.NewRecorder()
+	handler.ServeHTTP(recPreview, httptest.NewRequest(http.MethodGet, "/preview/one%2Ftwo", nil))
+	require.Equal(t, http.StatusOK, recPreview.Code)
+	require.Empty(t, recPreview.Header().Get("X-Main-Middleware"))
+	require.Equal(t, "GET /preview/{name}=one/two", recPreview.Body.String())
 }
 
 func TestNewAppDiscoveryTakesPrecedenceOverPublicFilesAndExtraRoutes(t *testing.T) {

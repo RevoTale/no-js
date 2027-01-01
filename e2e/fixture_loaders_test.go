@@ -72,6 +72,7 @@ type docsFeatureFixture struct {
 	AuthorEN                  responseSnapshot
 	AuthorENRedirect          responseSnapshot
 	AuthorMissing             responseSnapshot
+	AuthorUnmatched           responseSnapshot
 	AuthorError               responseSnapshot
 	Dashboard                 responseSnapshot
 	DashboardPartial          responseSnapshot
@@ -145,6 +146,7 @@ type prefixAlwaysFixture struct {
 	PageLoadNotFoundDE responseSnapshot
 	HelpNotFoundEN     responseSnapshot
 	HelpNotFoundDE     responseSnapshot
+	HelpUnmatchedDE    responseSnapshot
 	GreetRedirect      responseSnapshot
 	GreetEN            responseSnapshot
 	GreetDE            responseSnapshot
@@ -172,9 +174,11 @@ type typedModelsFixture struct {
 }
 
 type notFoundMetadataFixture struct {
-	Home        responseSnapshot
-	RootMissing responseSnapshot
-	DocsMissing responseSnapshot
+	Home          responseSnapshot
+	RootMissing   responseSnapshot
+	DocsMissing   responseSnapshot
+	DocsUnmatched responseSnapshot
+	DocsSibling   responseSnapshot
 }
 
 type streamSnapshot struct {
@@ -347,6 +351,7 @@ func loadDocsFeatureFixture(t *testing.T) docsFeatureFixture {
 	authorENRedirect := requestFixture(t, server, http.MethodGet, "/en/author/ada", nil, opts)
 	authorEN := requestFixture(t, server, http.MethodGet, "/author/ada", nil, opts)
 	authorMissing := requestFixture(t, server, http.MethodGet, "/author/missing", nil, opts)
+	authorUnmatched := requestFixture(t, server, http.MethodGet, "/de/author/ada/unknown", nil, opts)
 	authorError := requestFixture(t, server, http.MethodGet, "/author/boom", nil, opts)
 	dashboard := requestFixture(t, server, http.MethodGet, "/de/dashboard", nil, opts)
 	dashboardPartial := requestFixture(
@@ -375,6 +380,7 @@ func loadDocsFeatureFixture(t *testing.T) docsFeatureFixture {
 		AuthorEN:                  authorEN,
 		AuthorENRedirect:          authorENRedirect,
 		AuthorMissing:             authorMissing,
+		AuthorUnmatched:           authorUnmatched,
 		AuthorError:               authorError,
 		Dashboard:                 dashboard,
 		DashboardPartial:          dashboardPartial,
@@ -484,10 +490,9 @@ func loadMethodMatrixFixture(t *testing.T) methodMatrixFixture {
 	}
 }
 
-func loadPrefixAlwaysFixture(t *testing.T) prefixAlwaysFixture {
+func loadPrefixAlwaysFixture(t *testing.T, server *fixtureServer) prefixAlwaysFixture {
 	t.Helper()
 
-	_, server := startPreparedFixture(t, "i18nprefixalwaysapp")
 	opts := secureHostOptions("prefix.example.test")
 
 	homeEN := requestFixture(t, server, http.MethodGet, "/en", nil, opts)
@@ -503,6 +508,7 @@ func loadPrefixAlwaysFixture(t *testing.T) prefixAlwaysFixture {
 		PageLoadNotFoundDE: requestFixture(t, server, http.MethodGet, "/de/fail", nil, opts),
 		HelpNotFoundEN:     requestFixture(t, server, http.MethodGet, "/en/help/fail", nil, opts),
 		HelpNotFoundDE:     requestFixture(t, server, http.MethodGet, "/de/help/fail", nil, opts),
+		HelpUnmatchedDE:    requestFixture(t, server, http.MethodGet, "/de/help/missing", nil, opts),
 		GreetRedirect:      requestFixture(t, server, http.MethodGet, "/greet/ada", nil, opts),
 		GreetEN:            requestFixture(t, server, http.MethodGet, "/en/greet/ada", nil, opts),
 		GreetDE:            requestFixture(t, server, http.MethodGet, "/de/greet/ada", nil, opts),
@@ -559,9 +565,11 @@ func loadNotFoundMetadataFixture(t *testing.T) notFoundMetadataFixture {
 	_, server := startPreparedFixture(t, "notfoundmetadataapp")
 
 	return notFoundMetadataFixture{
-		Home:        requestFixture(t, server, http.MethodGet, "/", nil, requestOptions{}),
-		RootMissing: requestFixture(t, server, http.MethodGet, "/missing", nil, requestOptions{}),
-		DocsMissing: requestFixture(t, server, http.MethodGet, "/docs/fail", nil, requestOptions{}),
+		Home:          requestFixture(t, server, http.MethodGet, "/", nil, requestOptions{}),
+		RootMissing:   requestFixture(t, server, http.MethodGet, "/missing", nil, requestOptions{}),
+		DocsMissing:   requestFixture(t, server, http.MethodGet, "/docs/fail", nil, requestOptions{}),
+		DocsUnmatched: requestFixture(t, server, http.MethodGet, "/docs/guide/missing", nil, requestOptions{}),
+		DocsSibling:   requestFixture(t, server, http.MethodGet, "/docs-old/missing", nil, requestOptions{}),
 	}
 }
 

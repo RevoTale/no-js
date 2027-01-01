@@ -1,5 +1,44 @@
 # Changelog
 
+## [2.1.8](https://github.com/RevoTale/no-js/compare/v2.1.7...v2.1.8) (2027-01-01)
+
+
+### Bug Fixes
+
+* **i18n:** preserve escaped paths in redirects and alternate URLs ([#63](https://github.com/RevoTale/no-js/issues/63)) ([b864360](https://github.com/RevoTale/no-js/commit/b86436044cf367d53a2b18a23118677e953ae457))
+
+## [2.1.7](https://github.com/RevoTale/no-js/compare/v2.1.6...v2.1.7) (2026-12-31)
+
+
+### Bug Fixes
+
+* **htmx:** preserve localized text in browser events ([#61](https://github.com/RevoTale/no-js/issues/61)) ([e234c56](https://github.com/RevoTale/no-js/commit/e234c56966ac7c4ff49267f1168748a74e169699))
+
+## [2.1.6](https://github.com/RevoTale/no-js/compare/v2.1.5...v2.1.6) (2026-12-31)
+
+
+### Bug Fixes
+
+* **htmx:** preserve app events when adding the metadata patch ([#59](https://github.com/RevoTale/no-js/issues/59)) ([3b87d29](https://github.com/RevoTale/no-js/commit/3b87d296bdbc51d380478292467fabae3948ed70))
+* **metadata:** preserve resolver errors when sibling lookups are canceled ([#57](https://github.com/RevoTale/no-js/issues/57)) ([abb603c](https://github.com/RevoTale/no-js/commit/abb603c072159ca916dbf0778a287e2fc7ca6f57))
+
+## [2.1.5](https://github.com/RevoTale/no-js/compare/v2.1.4...v2.1.5) (2026-12-30)
+
+
+### Bug Fixes
+
+* **assets:** skip disabled global assets when generating CSS and scripts ([#52](https://github.com/RevoTale/no-js/issues/52)) ([2c207f0](https://github.com/RevoTale/no-js/commit/2c207f0c963147143ff2d1153713c805070dd28d))
+* **cache:** preserve nil interface results across cached calls ([#55](https://github.com/RevoTale/no-js/issues/55)) ([96fde6e](https://github.com/RevoTale/no-js/commit/96fde6e75e8efdbda23e1d85f1cdd20582f14740))
+* **httpserver:** preserve mux path values and repeated header fields ([#54](https://github.com/RevoTale/no-js/issues/54)) ([04ec91b](https://github.com/RevoTale/no-js/commit/04ec91b7bec339cabad5ddaa4b150a0aec75aec0))
+* **routes:** render the nearest 404 for unmatched paths ([#50](https://github.com/RevoTale/no-js/issues/50)) ([f45e6b0](https://github.com/RevoTale/no-js/commit/f45e6b086f91856ab067e237e30d5302b55de6b9))
+
+## [2.1.4](https://github.com/RevoTale/no-js/compare/v2.1.3...v2.1.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* **httpserver:** preserve final status and byte ranges with gzip ([#48](https://github.com/RevoTale/no-js/issues/48)) ([75836dc](https://github.com/RevoTale/no-js/commit/75836dcf3c2e8980889454d67d9beb29f83a96d5))
+
 ## [2.1.3](https://github.com/RevoTale/no-js/compare/v2.1.2...v2.1.3) (2026-12-28)
 
 
