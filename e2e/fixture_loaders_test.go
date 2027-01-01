@@ -490,10 +490,9 @@ func loadMethodMatrixFixture(t *testing.T) methodMatrixFixture {
 	}
 }
 
-func loadPrefixAlwaysFixture(t *testing.T) prefixAlwaysFixture {
+func loadPrefixAlwaysFixture(t *testing.T, server *fixtureServer) prefixAlwaysFixture {
 	t.Helper()
 
-	_, server := startPreparedFixture(t, "i18nprefixalwaysapp")
 	opts := secureHostOptions("prefix.example.test")
 
 	homeEN := requestFixture(t, server, http.MethodGet, "/en", nil, opts)
