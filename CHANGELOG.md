@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.8](https://github.com/RevoTale/no-js/compare/v2.1.7...v2.1.8) (2027-01-01)
+
+
+### Bug Fixes
+
+* **i18n:** preserve escaped paths in redirects and alternate URLs ([#63](https://github.com/RevoTale/no-js/issues/63)) ([b864360](https://github.com/RevoTale/no-js/commit/b86436044cf367d53a2b18a23118677e953ae457))
+
 ## [2.1.7](https://github.com/RevoTale/no-js/compare/v2.1.6...v2.1.7) (2026-12-31)
 
 
